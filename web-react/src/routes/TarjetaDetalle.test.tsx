@@ -49,8 +49,8 @@ test('muestra movimientos de la tarjeta para el mes actual', async () => {
   expect(await screen.findByText('Movimientos de la tarjeta')).toBeInTheDocument()
   expect(await screen.findByText('Hamburguesas')).toBeInTheDocument()
   expect(screen.getByText('Compra de gaseosas')).toBeInTheDocument()
-  expect(screen.getByText('−$5.000,00')).toBeInTheDocument()
-  expect(screen.getByText('−$1.200,00')).toBeInTheDocument()
+  expect(screen.getByText('$5.000,00')).toBeInTheDocument()
+  expect(screen.getByText('$1.200,00')).toBeInTheDocument()
 })
 
 test('resumen a pagar primero (sin resumen → mensaje amable); deuda total en su línea', async () => {

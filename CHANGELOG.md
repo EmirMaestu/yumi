@@ -6,6 +6,25 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-29
+### Changed
+- **Rediseño completo de la app, la web de presentación y el ingreso**, sobre la base visual compartida de Patio (`web-react/src/patio-ui/`, copiada sin cambios; lo propio de Yumi está en `src/styles/yumi.css`). Navegación nueva en celular y escritorio, modo claro y oscuro, gráficos, formularios en hojas, menús, avisos e íconos de la app.
+- **Web de presentación nueva** (`landing/`): animaciones con el scroll, conversación de ejemplo para tocar y precios por mes o por año. Ya no usa GSAP, Lenis ni Google Fonts. Ahora son varios archivos: hay que copiar la carpeta entera (ver `deploy/README.md`).
+- **Sin accesos a WhatsApp:** el ingreso, las invitaciones y la web de presentación llevan solo a Telegram. Sin `WHATSAPP_NUMBER` en el servidor, el bot tampoco ofrece enlaces ni `/vincular`.
+- Borrar un movimiento muestra un solo aviso con "Deshacer" (antes salían dos seguidos).
+### Fixed
+- La web de presentación decía que el plan Familia es para 5 personas; es para 6.
+- Un ingreso recurrente se guardaba como gasto.
+- Al editar un pago fijo mensual se convertía en una sola cuota.
+- La deuda de las tarjetas no contaba los planes pausados.
+- Sin tarjetas cargadas no había forma de agregar la primera.
+- Al editar un recordatorio la fecha aparecía vacía.
+- Los eventos diarios con más de 400 días desaparecían de la agenda, y los mensuales del día 31 se corrían de fecha.
+- Las tareas que vencen hoy figuraban como vencidas.
+- Hábitos duplicados según tuvieran o no unidad; renombrar y borrar ahora alcanzan a todos los registros.
+- Agregar un gasto o un evento sin cuenta elegida, o con un error del servidor, fallaba sin avisar.
+- Un ingreso nuevo ya no arranca en una tarjeta de crédito, y los gastos sin descripción tienen título.
+
 ## [1.7.1] - 2026-08-18
 ### Fixed
 - **Crear un evento con "repetir" desde la web ahora sí guarda la recurrencia.** El endpoint real de creación/edición de eventos vive en `crud_v2.py` (no en `web.py`); ahí faltaba el soporte de repetición, así que el evento se creaba pero sin repetirse. Se agregó `recurrence` en crear y editar → el evento **y su aviso** quedan recurrentes de verdad. (El 1.7.0 había puesto el soporte en un handler duplicado que quedaba tapado por el de crud_v2.)

@@ -1,19 +1,9 @@
 import { useNavigate } from 'react-router-dom'
+import IconButton from './IconButton'
 
-// Botón "volver atrás" para las pantallas a las que se entra desde Inicio
-// (Hábitos, Listas, Notas, etc.). Vuelve a la pantalla anterior.
+// Vuelve a la pantalla anterior; si se entró directo por un link, a `fallback`.
 export default function BackButton({ fallback = '/' }: { fallback?: string }) {
   const navigate = useNavigate()
-  return (
-    <button
-      onClick={() => { if (window.history.length > 1) navigate(-1); else navigate(fallback) }}
-      aria-label="Volver"
-      style={{
-        background: 'none', border: 'none', cursor: 'pointer', padding: '2px 8px 2px 0',
-        display: 'inline-flex', alignItems: 'center', color: 'var(--color-obsidian-ink)', flexShrink: 0,
-      }}
-    >
-      <i className="ti ti-arrow-left" style={{ fontSize: 20 }} aria-hidden />
-    </button>
-  )
+  const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+  return <IconButton icon="ti-arrow-left" label="Volver" tone="soft" className="y-back" onClick={() => { if (idx > 0) navigate(-1); else navigate(fallback) }} />
 }

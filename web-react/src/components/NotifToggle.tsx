@@ -1,55 +1,34 @@
 import { useEffect, useState } from 'react'
 import { pushSupported, notifPermission, isSubscribed, enablePush, disablePush, sendTestPush } from '../lib/push'
-import Card from './ui/Card'
-import SettingHeader from './ui/SettingHeader'
+import { notifyErr } from '../lib/notify'
+import { IconTile } from './ui/Avatar'
+import { Row } from './ui/List'
+import Switch from './ui/Switch'
 
-// Activar / desactivar notificaciones push en este dispositivo (hub "Yo").
+// Avisos en este dispositivo (una fila de Tu cuenta).
 export default function NotifToggle() {
-  const [state, setState] = useState<'loading' | 'on' | 'off' | 'denied' | 'unsupported' | 'working'>('loading')
+  const [state, setState] = useState<'loading' | 'on' | 'off' | 'denied' | 'unsupported' | 'working'>(() => (!pushSupported() ? 'unsupported' : notifPermission() === 'denied' ? 'denied' : 'loading'))
 
   useEffect(() => {
-    if (!pushSupported()) { setState('unsupported'); return }
-    if (notifPermission() === 'denied') { setState('denied'); return }
+    if (state !== 'loading') return
+    if (notifPermission() !== 'granted') { setState('off'); return }
     isSubscribed().then((s) => setState(s ? 'on' : 'off'))
-  }, [])
+  }, [state])
 
-  const toggle = async () => {
-    if (state === 'on') {
-      setState('working')
-      await disablePush()
-      setState('off')
-    } else {
-      setState('working')
-      const r = await enablePush()
-      if (r.ok) { setState('on'); sendTestPush() } // aviso de prueba para confirmar que llega
-      else setState(r.reason === 'denied' ? 'denied' : 'off')
-    }
+  const toggle = async (on: boolean) => {
+    setState('working')
+    if (!on) { await disablePush(); setState('off'); return }
+    const r = await enablePush()
+    if (r.ok) { setState('on'); sendTestPush(); return } // llega un aviso de prueba
+    setState(r.reason === 'denied' ? 'denied' : 'off')
+    if (r.reason !== 'denied') notifyErr(new Error('No pudimos prender los avisos. Probá de nuevo en un rato.'))
   }
 
-  if (state === 'unsupported') return null
-
-  const stateLabel = state === 'on' ? 'Activadas' : state === 'denied' ? 'Bloqueadas en el navegador' : 'Desactivadas'
-
+  const sub = state === 'unsupported' ? 'En iPhone, instalá la app desde Safari para recibirlos'
+    : state === 'denied' ? 'Bloqueados: habilitalos en los permisos del navegador'
+      : 'Vencimientos y recordatorios, en este dispositivo'
   return (
-    <Card style={{ display: 'grid', gap: 8 }}>
-      <SettingHeader icon="ti-bell" title="Notificaciones" />
-      <div style={{ fontSize: 12.5, color: 'var(--color-sage)' }}>
-        Avisos de vencimientos y recordatorios en este dispositivo. En iPhone necesitás tener la app instalada (desde Safari).
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 2 }}>
-        <span style={{ fontSize: 14 }}>{stateLabel}</span>
-        <button onClick={toggle} disabled={state === 'working' || state === 'denied' || state === 'loading'} style={state === 'on' ? offBtn : onBtn}>
-          {state === 'working' ? '…' : state === 'on' ? 'Desactivar' : state === 'denied' ? 'Bloqueadas' : 'Activar'}
-        </button>
-      </div>
-      {state === 'denied' && (
-        <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>
-          Activalas desde los permisos del sitio en tu navegador y volvé a entrar.
-        </div>
-      )}
-    </Card>
+    <Row leading={<IconTile icon="ti-bell" />} title="Avisos" sub={sub}
+      trailing={state !== 'unsupported' && <Switch label="Avisos en este dispositivo" checked={state === 'on'} disabled={state === 'denied' || state === 'working' || state === 'loading'} onChange={toggle} />} />
   )
 }
-
-const onBtn: React.CSSProperties = { background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none', borderRadius: 9999, padding: '6px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', font: 'inherit', flexShrink: 0 }
-const offBtn: React.CSSProperties = { ...onBtn, background: 'var(--color-mist)', color: 'var(--color-sage)' }

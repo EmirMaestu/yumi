@@ -1,14 +1,17 @@
-import { forwardRef, type InputHTMLAttributes } from 'react'
+import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useFieldProps } from '../ui/fieldContext'
 
-const style: React.CSSProperties = {
-  border: '1px solid var(--color-mist)', borderRadius: 10, padding: '10px 12px',
-  fontSize: 14, background: 'var(--color-linen)', width: '100%', boxSizing: 'border-box',
-}
-
-// Input de texto con el estilo compartido. Passthrough de props (incluye register()).
-const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-  function TextInput(props, ref) {
-    return <input ref={ref} {...props} style={{ ...style, ...props.style }} />
+const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { big?: boolean }>(
+  function TextInput({ big, className, ...props }, ref) {
+    const field = useFieldProps()
+    return <input ref={ref} {...field} {...props} className={`pui-input${big ? ' pui-input--lg pui-input--num y-input--big' : ''}${className ? ` ${className}` : ''}`} />
   },
 )
 export default TextInput
+
+export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  function TextArea(props, ref) {
+    const field = useFieldProps()
+    return <textarea ref={ref} rows={4} {...field} {...props} className="pui-input" />
+  },
+)

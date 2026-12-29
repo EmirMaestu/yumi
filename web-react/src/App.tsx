@@ -26,7 +26,8 @@ import Admin from './routes/Admin'
 export default function App() {
   return (
     <>
-    <Toaster position="top-center" richColors />
+    <Toaster position="bottom-center" offset="calc(var(--y-toast-bottom) + .75rem)" mobileOffset={{ bottom: 'calc(var(--y-toast-bottom) + .75rem)', left: '.75rem', right: '.75rem' }}
+      toastOptions={{ unstyled: true, classNames: { toast: 'pui-toast y-toast', content: 'pui-toast__text', actionButton: 'pui-toast__action', error: 'pui-toast--danger' } }} />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<AppLayout />}>

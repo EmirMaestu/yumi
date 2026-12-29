@@ -1,315 +1,182 @@
 import { useState } from 'react'
-import Card from '../components/ui/Card'
-import BackButton from '../components/ui/BackButton'
-import Select from '../components/ui/Select'
-import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { useMe } from '../hooks/useMe'
 import { useAdminOverview, useAdminUsers, useAdminUserMutations, useAdminReferrals, useAdminHouseholds } from '../hooks/useAdmin'
 import { type AdminUser } from '../lib/types'
+import { planLabel } from '../lib/format'
+import { Page, PageHeader, Section } from '../components/ui/Page'
+import { Avatar, IconTile } from '../components/ui/Avatar'
+import { List, Row } from '../components/ui/List'
+import Card from '../components/ui/Card'
+import Badge from '../components/ui/Badge'
+import Notice from '../components/ui/Notice'
+import Progress from '../components/ui/Progress'
+import StatNumber from '../components/ui/StatNumber'
+import Select from '../components/ui/Select'
+import ActionMenu from '../components/ui/ActionMenu'
+import CopyField from '../components/ui/CopyField'
+import Sheet from '../components/ui/Sheet'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
+import Field from '../components/form/Field'
+import TextInput from '../components/form/TextInput'
+import PrimaryButton from '../components/form/PrimaryButton'
+import { ListSkeleton, MovimientosSkeleton } from '../components/ui/skeletons'
 
-function fmtUsd(n: number): string {
-  const v = n || 0
-  return 'US$' + (v >= 1 ? v.toFixed(2) : v.toFixed(4))
-}
+// Los costos de IA son en dólares y de centavos: por debajo de 1 van con 4 decimales.
+const fmtUsd = (n: number) => `US$ ${(n || 0).toLocaleString('es-AR', n >= 1 || !n ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`
 const fmtInt = (n: number) => (n || 0).toLocaleString('es-AR')
-const planLabel = (p: string) => p.charAt(0).toUpperCase() + p.slice(1)
+
+function shortModel(m: string): string {
+  const [, family, major, minor] = /(haiku|sonnet|opus|fable)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(m) ?? []
+  return family ? `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}` : m
+}
 
 export default function Admin() {
   const { data: me } = useMe()
   const ov = useAdminOverview()
-  const us = useAdminUsers()
-  const { update } = useAdminUserMutations()
-  const [deactivate, setDeactivate] = useState<AdminUser | null>(null)
 
   if (me && me.is_admin === false) {
     return (
-      <div style={{ padding: '14px 18px 24px' }}>
-        <div className="cap">Admin</div>
-        <Card style={{ marginTop: 12 }}>No tenés acceso a esta sección.</Card>
-      </div>
+      <Page>
+        <PageHeader title="Administración" back="/yo" />
+        <EmptyState icon="ti-shield-lock" title="Esta parte es solo para administradores" />
+      </Page>
     )
   }
+  if (ov.isLoading) return <MovimientosSkeleton />
 
-  // Solo confiamos en la data si tiene la forma esperada (un mock/respuesta rara no debe romper la UI).
+  // Solo confiamos en la respuesta si tiene la forma esperada.
   const o = ov.data && typeof ov.data === 'object' && (ov.data as { caps?: unknown }).caps ? ov.data : undefined
-  const capUsed = o && o.caps.daily_global_usd > 0 ? Math.min(1, o.cost_today / o.caps.daily_global_usd) : 0
+  if (!o) return <Page><PageHeader title="Administración" back="/yo" /><ErrorState onRetry={() => ov.refetch()} /></Page>
+  const capUsed = o.caps.daily_global_usd > 0 ? (o.cost_today / o.caps.daily_global_usd) * 100 : 0
 
   return (
-    <div style={{ padding: '14px 18px 28px', display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><BackButton /><div className="cap">Admin · panel</div></div>
+    <Page wide>
+      <PageHeader title="Administración" back="/yo" />
+      <div className="pui-stack">
+        {!o.usage_ready && <Notice tone="warn" icon="ti-alert-circle">Todavía no hay datos de uso: se registran a medida que el bot recibe mensajes.</Notice>}
 
-      {ov.isError && <Card style={errCard}>No se pudo cargar el panel (¿sos admin? ¿reiniciaste la web?).</Card>}
-      {o && !o.usage_ready && (
-        <Card style={warnCard}>
-          Todavía no hay datos de uso. Se empiezan a registrar cuando el bot procesa mensajes
-          (asegurate de haber reiniciado el bot con los controles de costo).
-        </Card>
-      )}
-
-      {/* ── KPIs ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-        <Kpi label="Costo hoy" value={o ? fmtUsd(o.cost_today) : '…'} />
-        <Kpi label="Costo del mes" value={o ? fmtUsd(o.cost_month) : '…'} />
-        <Kpi label="Mensajes hoy" value={o ? fmtInt(o.msgs_today) : '…'} sub={o ? `${fmtInt(o.calls_today)} llamadas` : undefined} />
-        <Kpi label="Usuarios" value={o ? `${o.users_active}` : '…'} sub={o ? `${o.users_total} en total` : undefined} />
-      </div>
-
-      {/* ── Tope diario global ── */}
-      {o && (
-        <Card style={{ display: 'grid', gap: 8 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span className="cap" style={{ fontSize: 10.5 }}>Tope diario global</span>
-            <span style={{ fontSize: 13, color: 'var(--color-sage)' }}>
-              {fmtUsd(o.cost_today)} / {fmtUsd(o.caps.daily_global_usd)}
-            </span>
-          </div>
-          <div style={{ height: 8, borderRadius: 999, background: 'var(--color-mist)', overflow: 'hidden' }}>
-            <div style={{ width: `${capUsed * 100}%`, height: '100%', background: capUsed >= 0.85 ? '#d6453a' : 'var(--color-voltage)', transition: 'width .3s' }} />
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--color-sage)' }}>
-            Plan free: {o.caps.free_daily_msgs} mensajes/día. Al llegar al tope, el bot pausa hasta el día siguiente.
-          </div>
-        </Card>
-      )}
-
-      {/* ── Uso por modelo ── */}
-      {o && o.by_model.length > 0 && (
-        <div style={{ display: 'grid', gap: 8 }}>
-          <div className="cap" style={{ fontSize: 10.5 }}>Uso por modelo · este mes</div>
-          <Card style={{ display: 'grid', gap: 10 }}>
-            {o.by_model.map((m) => (
-              <div key={m.model} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortModel(m.model)}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>
-                    {fmtInt(m.calls)} llamadas · {fmtInt(m.input_tokens)} in / {fmtInt(m.output_tokens)} out
-                  </div>
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{fmtUsd(m.cost_usd)}</div>
-              </div>
-            ))}
-          </Card>
+        <div className="pui-stats">
+          <StatNumber label="Costo de hoy">{fmtUsd(o.cost_today)}</StatNumber>
+          <StatNumber label="Costo del mes">{fmtUsd(o.cost_month)}</StatNumber>
+          <StatNumber label={`Mensajes de hoy, ${fmtInt(o.calls_today)} llamadas`}>{fmtInt(o.msgs_today)}</StatNumber>
+          <StatNumber label={`Usuarios activos, de ${fmtInt(o.users_total)}`}>{fmtInt(o.users_active)}</StatNumber>
         </div>
-      )}
 
-      {/* ── Usuarios ── */}
-      <div style={{ display: 'grid', gap: 8 }}>
-        <div className="cap" style={{ fontSize: 10.5 }}>Usuarios</div>
-        {us.isLoading && <Card>Cargando usuarios…</Card>}
-        {us.data?.users?.map((u) => (
-          <Card key={u.id} style={{ display: 'grid', gap: 10, opacity: u.active ? 1 : 0.55 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 500 }}>
-                  {u.name}
-                  <button
-                    onClick={() => {
-                      const nuevo = window.prompt('Nuevo nombre para este usuario:', u.name)
-                      if (nuevo && nuevo.trim() && nuevo.trim() !== u.name) update.mutate({ id: u.id, name: nuevo.trim() })
-                    }}
-                    title="Renombrar"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, marginLeft: 6, opacity: 0.6 }}
-                  >✏️</button>
-                  {u.is_admin && <span style={badge}>admin</span>}
-                  {!u.active && <span style={{ ...badge, background: 'var(--color-mist)', color: 'var(--color-sage)' }}>inactivo</span>}
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--color-sage)' }}>@{u.username}</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 13, fontWeight: 500 }}>{fmtUsd(u.cost_month)}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>{fmtInt(u.msgs_today)} msj hoy</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Select
-                ariaLabel={`Plan de ${u.name}`}
-                value={u.plan}
-                onValueChange={(plan) => update.mutate({ id: u.id, plan })}
-                options={(us.data?.plans ?? ['free', 'pareja', 'pro']).map((p) => ({ value: p, label: planLabel(p) }))}
-                style={{ flex: '0 0 auto' }}
-              />
-              <button
-                onClick={() => (u.active ? setDeactivate(u) : update.mutate({ id: u.id, active: true }))}
-                style={u.active ? ghostBtn : voltageBtn}
-              >
-                {u.active ? 'Desactivar' : 'Reactivar'}
-              </button>
-            </div>
-          </Card>
-        ))}
-        {o && o.cost_month_system > 0 && (
-          <Card style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: 'var(--color-linen)' }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 500 }}>
-                Sistema
-                <span style={{ ...badge, background: 'var(--color-mist)', color: 'var(--color-sage)' }}>sin usuario</span>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--color-sage)' }}>búsquedas de precio, resumen diario…</div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 13, fontWeight: 500 }}>{fmtUsd(o.cost_month_system)}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>este mes</div>
-            </div>
-          </Card>
-        )}
+        <div className="y-cols">
+          <div className="pui-stack">
+            <Section title="Tope de gasto por día">
+              <Card>
+                <p><span className="pui-money pui-money--lg">{fmtUsd(o.cost_today)}</span> <span className="y-muted">de {fmtUsd(o.caps.daily_global_usd)}</span></p>
+                <Progress value={capUsed} tone={capUsed >= 100 ? 'danger' : capUsed >= 85 ? 'warn' : undefined} label="Uso del tope diario" />
+                <p className="y-muted y-gap">Al llegar al tope, el bot pausa hasta mañana. El plan gratis tiene {o.caps.free_daily_msgs} mensajes por día.</p>
+              </Card>
+            </Section>
+            <Usuarios systemCost={o.cost_month_system} />
+          </div>
+          <div className="pui-stack">
+            {o.by_model.length > 0 && (
+              <Section title="Uso por modelo este mes">
+                <List>
+                  {o.by_model.map((m) => <Row key={m.model} title={shortModel(m.model)} value={fmtUsd(m.cost_usd)} sub={`${fmtInt(m.calls)} llamadas, ${fmtInt(m.input_tokens)} tokens de entrada y ${fmtInt(m.output_tokens)} de salida`} />)}
+                </List>
+              </Section>
+            )}
+            <Hogares />
+            <Referidos />
+          </div>
+        </div>
       </div>
+    </Page>
+  )
+}
 
-      {/* ── Familias ── */}
-      <Familias />
+function Usuarios({ systemCost }: { systemCost: number }) {
+  const us = useAdminUsers()
+  const { update } = useAdminUserMutations()
+  const [rename, setRename] = useState<AdminUser | null>(null)
+  const [deactivate, setDeactivate] = useState<AdminUser | null>(null)
+  const plans = (us.data?.plans ?? ['free', 'pareja', 'pro']).map((p) => ({ value: p, label: planLabel(p) }))
 
-      {/* ── Referidos ── */}
-      <Referidos />
-
-      <ConfirmDialog
-        open={!!deactivate}
-        onOpenChange={(o2) => !o2 && setDeactivate(null)}
-        title={`¿Desactivar a ${deactivate?.name}?`}
+  return (
+    <Section title="Usuarios" count={us.data?.users?.length}>
+      {us.isLoading ? <ListSkeleton rows={3} /> : us.isError ? <ErrorState onRetry={() => us.refetch()} /> : (
+        <List>
+          {us.data?.users?.map((u) => (
+            <Row key={u.id} dimmed={!u.active} leading={<Avatar name={u.name} />} title={<>{u.name}{u.is_admin && <> <Badge tone="accent">Admin</Badge></>}{!u.active && <> <Badge>Inactivo</Badge></>}</>}
+              sub={`@${u.username}`} value={fmtUsd(u.cost_month)} valueSub={`${fmtInt(u.msgs_today)} mensajes hoy`}
+              trailing={<ActionMenu label={u.name} actions={[
+                { icon: 'ti-edit', label: 'Cambiar nombre', onSelect: () => setRename(u) },
+                u.active ? { icon: 'ti-user-off', label: 'Desactivar', danger: true, onSelect: () => setDeactivate(u) }
+                  : { icon: 'ti-user-check', label: 'Reactivar', onSelect: () => update.mutate({ id: u.id, active: true }) },
+              ]} />}>
+              <Select variant="pill" ariaLabel={`Plan de ${u.name}`} value={u.plan} onValueChange={(plan) => update.mutate({ id: u.id, plan })} options={plans} />
+            </Row>
+          ))}
+          {systemCost > 0 && <Row leading={<IconTile icon="ti-settings" />} title="Sistema" sub="Búsqueda de precios y resumen diario" value={fmtUsd(systemCost)} valueSub="Este mes" />}
+        </List>
+      )}
+      <Sheet open={!!rename} onClose={() => setRename(null)} title="Cambiar nombre">
+        {rename && <RenameForm initial={rename.name} loading={update.isPending} onSubmit={(name) => update.mutate({ id: rename.id, name }, { onSuccess: () => setRename(null) })} />}
+      </Sheet>
+      <ConfirmDialog open={!!deactivate} onOpenChange={(open) => { if (!open) setDeactivate(null) }} title={`¿Desactivar a ${deactivate?.name ?? ''}?`} confirmLabel="Desactivar"
         description="No va a poder usar el bot ni la app hasta que lo reactives. No se borra nada."
-        confirmLabel="Desactivar"
-        onConfirm={() => {
-          if (deactivate) update.mutate({ id: deactivate.id, active: false })
-          setDeactivate(null)
-        }}
-      />
-    </div>
+        onConfirm={() => { if (deactivate) update.mutate({ id: deactivate.id, active: false }); setDeactivate(null) }} />
+    </Section>
   )
 }
 
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function RenameForm({ initial, loading, onSubmit }: { initial: string; loading: boolean; onSubmit: (name: string) => void }) {
+  const [name, setName] = useState(initial)
+  const [error, setError] = useState('')
   return (
-    <Card style={{ display: 'grid', gap: 3 }}>
-      <div className="cap" style={{ fontSize: 10 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.01em' }}>{value}</div>
-      {sub && <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>{sub}</div>}
-    </Card>
+    <form className="pui-form" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSubmit(name.trim()); else setError('Poné un nombre') }}>
+      <Field label="Nombre" error={error}><TextInput value={name} onChange={(e) => { setName(e.target.value); setError('') }} /></Field>
+      <PrimaryButton type="submit" loading={loading}>Guardar nombre</PrimaryButton>
+    </form>
   )
 }
 
-function Familias() {
+function Hogares() {
   const hh = useAdminHouseholds()
-  const data = hh.data
+  const list = hh.data?.households ?? []
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
-      <div className="cap" style={{ fontSize: 10.5 }}>Familias (hogares)</div>
-      {hh.isLoading && <Card style={{ fontSize: 13, color: 'var(--color-sage)' }}>Cargando…</Card>}
-      {data?.households?.map((h) => {
-        const full = h.size >= h.cap
-        return (
-          <Card key={h.household_id} style={{ display: 'grid', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>
-                {h.members[0]?.name ?? `Hogar ${h.household_id}`}{h.size > 1 ? ` +${h.size - 1}` : ''}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--color-sage)', whiteSpace: 'nowrap' }}>
-                <span style={{ textTransform: 'capitalize', color: 'var(--color-obsidian-ink)', fontWeight: 500 }}>{h.plan}</span>
-                {' · '}<span style={{ color: full ? '#d6453a' : 'var(--color-sage)' }}>{h.size}/{h.cap}</span>
-                {' · '}{h.daily_msgs >= 100000 ? '∞' : h.daily_msgs} msj/día
-              </div>
-            </div>
-            <div style={{ display: 'grid', gap: 4 }}>
-              {h.members.map((m) => (
-                <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
-                  <span style={{ color: m.active ? 'var(--color-obsidian-ink)' : 'var(--color-sage)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {m.name} <span style={{ color: 'var(--color-sage)' }}>@{m.username}</span>{!m.active && ' · inactivo'}
-                  </span>
-                  <span style={{ color: 'var(--color-sage)', whiteSpace: 'nowrap', textTransform: 'capitalize' }}>{m.plan}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )
-      })}
-    </div>
+    <Section title="Hogares" count={hh.data ? list.length : undefined}>
+      {hh.isLoading ? <ListSkeleton rows={2} /> : hh.isError ? <ErrorState onRetry={() => hh.refetch()} /> : (
+        <List>
+          {list.map((h) => (
+            <Row key={h.household_id} leading={<Avatar name={h.members[0]?.name} />}
+              title={h.members.map((m) => m.name).join(', ') || `Hogar ${h.household_id}`}
+              sub={h.daily_msgs >= 100000 ? 'Mensajes sin límite' : `${fmtInt(h.daily_msgs)} mensajes por día`}
+              value={`${h.size} de ${h.cap}`} valueSub={planLabel(h.plan)} />
+          ))}
+        </List>
+      )}
+    </Section>
   )
 }
 
 function Referidos() {
   const { data: me } = useMe()
   const refs = useAdminReferrals()
-  const [copied, setCopied] = useState<string | null>(null)
-  const data = refs.data
-  const mine = data?.users?.find((u) => u.id === me?.id)
-
-  function copy(kind: string, link: string | null | undefined) {
-    if (!link) return
-    navigator.clipboard?.writeText(link)
-      .then(() => { setCopied(kind); setTimeout(() => setCopied(null), 1500) })
-      .catch(() => {})
-  }
-
+  const users = refs.data?.users ?? []
+  const mine = users.find((u) => u.id === me?.id)
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
-      <div className="cap" style={{ fontSize: 10.5 }}>Referidos</div>
-
-      {data && !data.ready && (
-        <Card style={warnCard}>Esperando la migración del bot — reiniciá el bot para generar los códigos.</Card>
-      )}
-
-      {mine && (
-        <Card style={{ display: 'grid', gap: 12 }}>
-          <div className="cap" style={{ fontSize: 10 }}>Tu link de invitación</div>
-          {(mine.invite_link_wa || mine.invite_link) ? (
-            <>
-              {mine.invite_link_wa && (
-                <div style={{ display: 'grid', gap: 5 }}>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}><i className="ti ti-brand-whatsapp" aria-hidden /> WhatsApp</div>
-                  <div style={{ fontSize: 12.5, wordBreak: 'break-all' }}>{mine.invite_link_wa}</div>
-                  <button onClick={() => copy('wa', mine.invite_link_wa)} style={{ ...voltageBtn, justifySelf: 'start' }}>{copied === 'wa' ? '¡Copiado!' : 'Copiar link WhatsApp'}</button>
-                </div>
-              )}
-              {mine.invite_link && (
-                <div style={{ display: 'grid', gap: 5 }}>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}><i className="ti ti-brand-telegram" aria-hidden /> Telegram</div>
-                  <div style={{ fontSize: 12.5, wordBreak: 'break-all' }}>{mine.invite_link}</div>
-                  <button onClick={() => copy('tg', mine.invite_link)} style={{ ...ghostBtn, justifySelf: 'start' }}>{copied === 'tg' ? '¡Copiado!' : 'Copiar link Telegram'}</button>
-                </div>
-              )}
-            </>
-          ) : (
-            <div style={{ fontSize: 13, color: 'var(--color-sage)' }}>
-              Tu código: <b>{mine.referral_code ?? '—'}</b>. Configurá <code>BOT_USERNAME</code> / <code>WHATSAPP_NUMBER</code> en el servidor para los links.
-            </div>
+    <Section title="Invitaciones">
+      {refs.isLoading ? <ListSkeleton rows={2} /> : refs.isError ? <ErrorState onRetry={() => refs.refetch()} /> : (
+        <div className="pui-stack">
+          {refs.data && !refs.data.ready && <Notice tone="warn" icon="ti-alert-circle">Reiniciá el bot para que genere los códigos de invitación.</Notice>}
+          {mine && (
+            <Card tone="fog" className="y-invite">
+              {mine.invite_link && <div><p className="pui-label-group">Tu enlace por Telegram</p><CopyField text={mine.invite_link} /></div>}
+              {!mine.invite_link && <p>Tu código es <strong>{mine.referral_code ?? 'todavía no hay'}</strong>. Para tener el enlace, configurá <code className="pui-code">BOT_USERNAME</code> en el servidor.</p>}
+            </Card>
           )}
-        </Card>
+          <List>
+            {users.map((u) => <Row key={u.id} title={u.name} sub={u.referred_by_name ? `Por invitación de ${u.referred_by_name}` : undefined} valueSub={u.invited_count > 0 ? `Invitó a ${u.invited_count}` : 'Sin invitados'} />)}
+          </List>
+        </div>
       )}
-
-      <Card style={{ display: 'grid', gap: 10 }}>
-        <div className="cap" style={{ fontSize: 10 }}>Quién invitó a quién</div>
-        {refs.isLoading && <div style={{ fontSize: 13, color: 'var(--color-sage)' }}>Cargando…</div>}
-        {data?.users?.map((u) => (
-          <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 500 }}>{u.name}</div>
-              {u.referred_by_name && <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>lo invitó {u.referred_by_name}</div>}
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--color-sage)', whiteSpace: 'nowrap' }}>
-              {u.invited_count > 0 ? `invitó ${u.invited_count}` : '—'}
-            </div>
-          </div>
-        ))}
-      </Card>
-    </div>
+    </Section>
   )
 }
-
-function shortModel(m: string): string {
-  if (m.includes('haiku')) return 'Haiku 4.5'
-  if (m.includes('sonnet')) return 'Sonnet 4.6'
-  if (m.includes('opus')) return 'Opus'
-  return m
-}
-
-const badge: React.CSSProperties = {
-  fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em',
-  background: 'var(--color-pollen)', color: 'var(--voltage-on-dark)', borderRadius: 6,
-  padding: '2px 6px', marginLeft: 8, verticalAlign: 'middle',
-}
-const ghostBtn: React.CSSProperties = {
-  background: 'transparent', border: '1px solid var(--color-mist)', borderRadius: 10,
-  padding: '9px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--color-obsidian-ink)', font: 'inherit',
-}
-const voltageBtn: React.CSSProperties = {
-  ...ghostBtn, border: 'none', background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', fontWeight: 500,
-}
-const warnCard: React.CSSProperties = { background: '#fff8e6', border: '1px solid #f0d98a', fontSize: 13, color: '#7a5b00' }
-const errCard: React.CSSProperties = { background: '#fdecea', border: '1px solid #f0b3ac', fontSize: 13, color: '#8a2a20' }

@@ -38,6 +38,10 @@ del repo (`vps_current/`), así que el junk (`apply_*.py`, `*.bak*`) se limpia s
 - `VPS_HOST` — `217.76.48.219`.
 - `VPS_USER` — `emir`.
 
+## Web de presentación (`landing/`)
+`deploy.sh` no la publica. Son varios archivos (`index.html`, `site.css`, `site.js`, `img/`, `patio-ui/`), así que se copia la carpeta entera:
+`rsync -a landing/ emir@<VPS>:/var/www/yumi-landing/`
+
 ## Primer setup en el VPS (una vez)
 - `git clone https://github.com/EmirMaestu/yumi.git ~/yumi`
 - Instalar `deploy/yumi-deploy.sudoers` en `/etc/sudoers.d/yumi-deploy` (restart sin password).

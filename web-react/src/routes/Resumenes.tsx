@@ -1,55 +1,52 @@
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useStatements, useStatement } from '../hooks/useStatements'
 import { formatMonthLabel } from '../lib/format'
+import { capitalizeFirst } from '../lib/dates'
 import { Money } from '../lib/privacy'
+import { Page, PageHeader, Section } from '../components/ui/Page'
 import Card from '../components/ui/Card'
-import BackButton from '../components/ui/BackButton'
-import EmptyState from '../components/ui/EmptyState'
+import Icon from '../components/ui/Icon'
+import Button from '../components/ui/Button'
+import CategoryBar from '../components/ui/CategoryBar'
+import StatNumber from '../components/ui/StatNumber'
+import { IconTile } from '../components/ui/Avatar'
+import { List, Row } from '../components/ui/List'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
 
-// Lista de resúmenes mensuales anteriores.
+const monthTitle = (y: number, m: number) => capitalizeFirst(formatMonthLabel(y, m))
+
 export default function Resumenes() {
-  const { data, isLoading } = useStatements()
-  const now = new Date()
-  const py = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
-  const pm = now.getMonth() === 0 ? 12 : now.getMonth() // mes anterior (1-12)
+  const { data, isLoading, isError, refetch } = useStatements()
+  const prev = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)
+  const prevTo = `/resumenes/${prev.getFullYear()}/${prev.getMonth() + 1}`
 
   if (isLoading) return <MovimientosSkeleton />
+  if (isError) return <ErrorState onRetry={() => refetch()} />
   const items = data ?? []
 
   return (
-    <div style={{ padding: '14px 18px 24px', display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-        <BackButton />
-        <div style={{ flex: 1 }}>
-          <div className="num-serif" style={{ fontSize: 26 }}>Resúmenes</div>
-          <div style={{ fontSize: 12.5, color: 'var(--color-sage)', marginTop: 3 }}>Cierres mensuales · exportables</div>
-        </div>
-        <Link to={`/resumenes/${py}/${pm}`} style={{ fontSize: 13, color: 'var(--color-sage)', textDecoration: 'none', flexShrink: 0 }}>Mes anterior →</Link>
-      </div>
-
+    <Page>
+      <PageHeader title="Resúmenes" back="/finanzas" subtitle="Tus meses cerrados, listos para bajar o imprimir" />
       {items.length === 0
-        ? <EmptyState>Todavía no hay resúmenes cerrados. Tocá "Ver mes anterior" para generar el del último mes.</EmptyState>
-        : items.map((s) => (
-          <Link key={`${s.year}-${s.month}`} to={`/resumenes/${s.year}/${s.month}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-            <Card style={{ cursor: 'pointer' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                <span style={{ fontSize: 15, fontWeight: 500, textTransform: 'capitalize' }}>{formatMonthLabel(s.year, s.month)}</span>
-                <span className="num-serif" style={{ fontSize: 18 }}><Money value={s.gasto_total} /></span>
-              </div>
-              {s.vs_prev_pct != null && (
-                <div style={{ fontSize: 12, color: s.vs_prev_pct > 0 ? 'var(--color-error)' : '#3b6d11', marginTop: 2 }}>
-                  {s.vs_prev_pct > 0 ? '▲' : '▼'} {Math.abs(Math.round(s.vs_prev_pct))}% vs mes anterior
-                </div>
-              )}
-            </Card>
-          </Link>
-        ))}
-    </div>
+        ? <EmptyState icon="ti-file-text" title="Todavía no hay meses cerrados" action={<Button to={prevTo}>Ver el mes pasado</Button>}>Se arman solos cuando termina cada mes.</EmptyState>
+        : (
+          <List>
+            {items.map((s) => {
+              const pct = s.vs_prev_pct == null ? null : Math.round(s.vs_prev_pct)
+              return (
+                <Row key={`${s.year}-${s.month}`} to={`/resumenes/${s.year}/${s.month}`} leading={<IconTile icon="ti-file-text" />} title={monthTitle(s.year, s.month)} chevron
+                  sub={pct == null ? 'Gastos del mes' : pct === 0 ? 'Igual que el mes anterior'
+                    : <span className={pct > 0 ? 'is-negative' : 'is-positive'}><Icon name={pct > 0 ? 'ti-arrow-up' : 'ti-arrow-down'} />{Math.abs(pct)}% {pct > 0 ? 'más' : 'menos'} que el mes anterior</span>}
+                  value={<Money value={s.gasto_total} />} />
+              )
+            })}
+          </List>
+        )}
+    </Page>
   )
 }
 
-// Detalle de un resumen mensual.
 export function ResumenDetalle() {
   const { year, month } = useParams()
   const y = Number(year), m = Number(month)
@@ -57,70 +54,33 @@ export function ResumenDetalle() {
 
   if (isLoading) return <MovimientosSkeleton />
   if (isError || !data) return (
-    <div style={{ padding: 18 }}>
-      <Link to="/resumenes" style={{ fontSize: 13, color: 'var(--color-sage)' }}>← Resúmenes</Link>
-      <EmptyState>Ese mes todavía no cerró o no hay datos.</EmptyState>
-    </div>
+    <Page>
+      <PageHeader title={m >= 1 && m <= 12 ? monthTitle(y, m) : 'Resumen'} back="/resumenes" />
+      <EmptyState icon="ti-file-text" title="Ese mes todavía no cerró o no tiene datos" action={<Button to="/resumenes">Ver todos los meses</Button>} />
+    </Page>
   )
 
   const maxCat = Math.max(1, ...data.por_categoria.map((c) => c.total))
-
   return (
-    <div style={{ padding: '14px 18px 24px', display: 'grid', gap: 16 }}>
-      <div>
-        <Link to="/resumenes" style={{ fontSize: 13, color: 'var(--color-sage)', textDecoration: 'none' }}>← Resúmenes</Link>
-        <h1 style={{ fontSize: 22, fontWeight: 600, margin: '8px 0 0', textTransform: 'capitalize' }}>{formatMonthLabel(y, m)}</h1>
+    <Page wide>
+      <PageHeader title={monthTitle(y, m)} back="/resumenes" subtitle={`${data.n_movimientos} movimiento${data.n_movimientos === 1 ? '' : 's'}`}
+        actions={<><Button icon="ti-download" href={`/api/export.csv?year=${y}&month=${m}`} download>Bajar CSV</Button><Button icon="ti-printer" onClick={() => window.print()}>Imprimir</Button></>} />
+      <div className="pui-stats">
+        <StatNumber label="Gastos"><Money value={data.gasto_total} /></StatNumber>
+        <StatNumber label="Ingresos" tone="positive"><Money value={data.ingreso_total} /></StatNumber>
       </div>
-
-      <Card>
-        <div style={{ display: 'flex', gap: 20 }}>
-          <div>
-            <div className="cap">Gastos</div>
-            <div className="num-serif" style={{ fontSize: 26 }}><Money value={data.gasto_total} /></div>
-          </div>
-          <div>
-            <div className="cap">Ingresos</div>
-            <div className="num-serif" style={{ fontSize: 26 }}><Money value={data.ingreso_total} /></div>
-          </div>
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 6 }}>{data.n_movimientos} movimientos</div>
-      </Card>
-
-      {data.por_categoria.length > 0 && (
-        <Card>
-          <div className="cap" style={{ marginBottom: 10 }}>Top categorías</div>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {data.por_categoria.slice(0, 8).map((c) => (
-              <div key={c.name}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 3 }}>
-                  <span>{c.name}</span><span><Money value={c.total} /></span>
-                </div>
-                <div style={{ height: 6, borderRadius: 4, background: 'var(--color-mist)', overflow: 'hidden' }}>
-                  <div style={{ width: `${(c.total / maxCat) * 100}%`, height: '100%', background: 'var(--color-obsidian-ink)' }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {data.por_cuenta.length > 0 && (
-        <Card>
-          <div className="cap" style={{ marginBottom: 10 }}>Por cuenta</div>
-          {data.por_cuenta.map((a) => (
-            <div key={a.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '3px 0' }}>
-              <span>{a.name}</span><span style={{ color: a.neto < 0 ? 'var(--color-obsidian-ink)' : '#3b6d11' }}><Money value={a.neto} /></span>
-            </div>
-          ))}
-        </Card>
-      )}
-
-      <div style={{ display: 'flex', gap: 8 }}>
-        <a href={`/api/export.csv?year=${y}&month=${m}`} download style={btn}>Exportar CSV</a>
-        <button onClick={() => window.print()} style={btn}>Imprimir</button>
+      <div className="y-cols">
+        {data.por_categoria.length > 0 && (
+          <Section title="En qué se fue">
+            <Card><div className="y-catbars">{data.por_categoria.slice(0, 8).map((c) => <CategoryBar key={c.name} label={c.name} total={c.total} max={maxCat} />)}</div></Card>
+          </Section>
+        )}
+        {data.por_cuenta.length > 0 && (
+          <Section title="Cómo quedó cada cuenta">
+            <List>{data.por_cuenta.map((a) => <Row key={a.name} title={a.name} value={<span className={a.neto > 0 ? 'is-positive' : undefined}>{a.neto > 0 && '+'}<Money value={a.neto} /></span>} />)}</List>
+          </Section>
+        )}
       </div>
-    </div>
+    </Page>
   )
 }
-
-const btn: React.CSSProperties = { flex: 1, textAlign: 'center', textDecoration: 'none', color: 'var(--color-obsidian-ink)', background: 'transparent', border: '1px solid var(--color-mist)', borderRadius: 10, padding: '11px', fontSize: 13, cursor: 'pointer' }

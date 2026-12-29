@@ -37,8 +37,7 @@ export function useBudgetMutations() {
 export function budgetPct(b: Budget): number {
   return b.amount > 0 ? (b.spent / b.amount) * 100 : 0
 }
-export function budgetColor(pct: number): string {
-  if (pct >= 100) return 'var(--color-error)'
-  if (pct >= 80) return '#e0a800' // ámbar
-  return 'var(--color-voltage)'
+// Verde hasta el 80%, ámbar hasta el tope, rojo cuando se pasa.
+export function budgetTone(pct: number): 'accent' | 'warn' | 'danger' {
+  return pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : 'accent'
 }

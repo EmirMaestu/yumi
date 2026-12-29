@@ -20,10 +20,17 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
 
 export function usePrivacy() { return useContext(Ctx) }
 
-// Muestra el monto o "$ ••••" según el ojito. Reemplaza a formatMoney(...) en los
-// héroes y KPIs. Fuera de esos lugares se sigue usando formatMoney directamente.
+const HIDDEN = '$ ••••'
+
+// Todo monto que se ve en pantalla pasa por acá, para que el ojito los oculte a
+// todos: <Money/> dentro del JSX, useMoney() cuando hace falta un string.
+export function useMoney(): (value: number, currency?: Currency) => string {
+  const { hidden } = usePrivacy()
+  return (value, currency = 'ARS') => (hidden ? HIDDEN : formatMoney(value, currency))
+}
+
 export function Money({ value, currency = 'ARS' }: { value: number; currency?: Currency }) {
   const { hidden } = usePrivacy()
-  if (hidden) return <span aria-label="monto oculto">$ ••••</span>
+  if (hidden) return <span aria-label="monto oculto">{HIDDEN}</span>
   return <>{formatMoney(value, currency)}</>
 }

@@ -285,30 +285,37 @@ def vis_filter_recurring(scope_cookie, user, alias=""):
 
 
 # ─── Login / Logout ───────────────────────────────────────────────────────
-LOGIN_HTML = """<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-<title>Login · Asistente</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+LOGIN_HTML = """<!DOCTYPE html><html lang="es-AR"><head><meta charset="UTF-8">
+<title>Entrar · Yumi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/app/favicon.svg">
 <style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
-body{background:linear-gradient(135deg,#0f172a,#1e293b);min-height:100vh;display:grid;place-items:center;color:#e2e8f0}
-.box{background:#1e293b;padding:32px;border-radius:14px;width:340px;box-shadow:0 20px 60px rgba(0,0,0,.5);border:1px solid #334155}
-h1{font-size:20px;margin-bottom:6px}.muted{color:#94a3b8;font-size:13px;margin-bottom:22px}
-label{display:block;font-size:12px;color:#94a3b8;margin:14px 0 6px}
-input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:14px}
-input:focus{outline:none;border-color:#3b82f6}
-button{width:100%;margin-top:20px;padding:11px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer;font-size:14px}
-button:hover{background:#2563eb}
-.err{color:#f87171;font-size:12px;margin-top:12px;min-height:16px}
-.hint{color:#64748b;font-size:11px;margin-top:18px;text-align:center}
+:root{--bg:#fff;--fg:#0e0f0c;--fg2:#454745;--ink:#163300;--line:#868685;--lime-h:#8cdd5a;--fog:#e8ebe6;--bad:#cb272f;--tile:#163300}
+@media (prefers-color-scheme:dark){:root{--bg:#11140f;--fg:#f3f6f0;--fg2:#c8cec3;--ink:#9fe870;--line:#7f867a;--lime-h:#b5f190;--fog:#262b22;--bad:#ff9ea2;--tile:#234a08}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 20px;background:var(--bg);color:var(--fg);font:400 16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+form{width:100%;max-width:400px}
+.mark{display:block;width:56px;height:56px;border-radius:28%;background:var(--tile);color:#9fe870;margin-bottom:24px}
+h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.03em}
+.muted{color:var(--fg2);margin-top:8px}
+label{display:block;font-size:14px;font-weight:600;margin:20px 0 6px}
+input{width:100%;height:48px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--fg);font:inherit}
+input:focus{outline:none;border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+button{width:100%;height:48px;margin-top:24px;border:0;border-radius:999px;background:#9fe870;color:#163300;font:inherit;font-weight:600;cursor:pointer;transition:background-color .12s}
+button:hover{background:var(--lime-h)}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.err{color:var(--bad);font-size:14px;margin-top:16px;min-height:21px}
+code{padding:2px 6px;border-radius:6px;background:var(--fog);font-size:14px}
 </style></head><body>
-<form class="box" onsubmit="return doLogin(event)">
-  <h1>Asistente</h1>
-  <div class="muted">Iniciá sesión</div>
-  <label>Usuario</label><input id="u" autocomplete="username" autofocus>
-  <label>Contraseña</label><input id="p" type="password" autocomplete="current-password">
+<form onsubmit="return doLogin(event)">
+  <svg class="mark" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M38 24C38 28.85 34.07 32.77 29.23 32.77C27.27 32.77 25.46 32.13 24 31.05C22.54 32.13 20.73 32.77 18.77 32.77C13.93 32.77 10 28.85 10 24C10 19.15 13.93 15.23 18.77 15.23C20.73 15.23 22.54 15.87 24 16.95C25.46 15.87 27.27 15.23 29.23 15.23C34.07 15.23 38 19.15 38 24ZM27.55 24C27.55 21.11 26.15 18.55 24 16.95C21.85 18.55 20.45 21.11 20.45 24C20.45 26.89 21.85 29.45 24 31.05C26.15 29.45 27.55 26.89 27.55 24Z"/></svg>
+  <h1>Entrá a Yumi</h1>
+  <p class="muted">Con el usuario y la clave que te dio el bot. ¿Querés cambiarla? Escribile <code>/password</code>.</p>
+  <label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
+  <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password">
   <button type="submit">Entrar</button>
-  <div class="err" id="err"></div>
-  <div class="hint">Cambiá tu password con /password en Telegram</div>
+  <div class="err" id="err" role="alert"></div>
 </form>
 <script>
 async function doLogin(ev){
@@ -1084,7 +1091,9 @@ def api_overview2(user=Depends(require_user), scope: str = Cookie("mine")):
         for r in conn.execute(
             f"SELECT id,description,amount,currency FROM recurring WHERE active=1 AND next_occurrence<=? {uf_x} ORDER BY next_occurrence LIMIT 5",
             [hoy] + uf_xp).fetchall():
-            hoy_items.append({"tipo": "recurrente", "titulo": f"{r['description']} ${r['amount']:,.0f}", "sub": "Recurrente · se cobra hoy", "hora": "auto"})
+            monto = f"{r['amount']:,.0f}".replace(",", ".")  # miles con punto (es-AR)
+            simbolo = "US$" if r["currency"] == "USD" else "$"
+            hoy_items.append({"tipo": "recurrente", "titulo": f"{r['description']} {simbolo}{monto}", "sub": "Recurrente · se cobra hoy", "hora": "auto"})
 
         por_cat = [dict(r) for r in conn.execute(
             f"SELECT COALESCE(c.name,'(sin categoría)') AS cat, c.color AS color, SUM(t.amount) AS total "

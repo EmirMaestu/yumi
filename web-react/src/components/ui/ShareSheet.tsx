@@ -1,176 +1,74 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import Sheet from './Sheet'
+import Button from './Button'
+import Notice from './Notice'
+import { Avatar, IconTile } from './Avatar'
 import { useHouseholdMembers, useShareState, useShareMutation } from '../../hooks/useShare'
 import type { ShareEntity } from '../../lib/types'
 
 type Mode = 'private' | 'all' | 'people'
+const NOUN: Record<ShareEntity, string> = { tareas: 'esta tarea', notas: 'esta nota', lists: 'esta lista', eventos: 'este evento', recordatorios: 'este recordatorio' }
 
-const ENTITY_NOUN: Record<ShareEntity, string> = { tareas: 'tarea', notas: 'nota', lists: 'lista', eventos: 'evento', recordatorios: 'recordatorio' }
-
-export default function ShareSheet({
-  open,
-  onClose,
-  entity,
-  id,
-}: {
-  open: boolean
-  onClose: () => void
-  entity: ShareEntity
-  id: number | null
-}) {
+export default function ShareSheet({ open, onClose, entity, id }: { open: boolean; onClose: () => void; entity: ShareEntity; id: number | null }) {
   const { data: members } = useHouseholdMembers()
   const { data: state, isLoading } = useShareState(entity, id, open)
   const save = useShareMutation(entity)
   const others = (members ?? []).filter((m) => !m.is_me)
-
   const [mode, setMode] = useState<Mode>('private')
   const [selected, setSelected] = useState<number[]>([])
 
-  // Prefilar con el estado actual cuando abre o llega el fetch.
+  // Precarga con el estado actual cuando abre o llega la respuesta.
   useEffect(() => {
     if (!open || !state) return
-    if (state.shared) { setMode('all'); setSelected([]) }
-    else if (state.members.length) { setMode('people'); setSelected(state.members) }
-    else { setMode('private'); setSelected([]) }
+    setMode(state.shared ? 'all' : state.members.length ? 'people' : 'private')
+    setSelected(state.shared ? [] : state.members)
   }, [open, state])
-
-  const toggle = (uid: number) =>
-    setSelected((s) => (s.includes(uid) ? s.filter((x) => x !== uid) : [...s, uid]))
 
   const onSave = () => {
     if (id == null) return
-    const body =
-      mode === 'all' ? { id, shared: 1 as const, members: [] }
-      : mode === 'people' ? { id, shared: 0 as const, members: selected }
-      : { id, shared: 0 as const, members: [] }
-    save.mutate(body, { onSuccess: onClose })
+    save.mutate({ id, shared: mode === 'all' ? 1 : 0, members: mode === 'people' ? selected : [] }, { onSuccess: onClose })
   }
 
-  const noun = ENTITY_NOUN[entity]
-  const canSave = mode !== 'people' || selected.length > 0
+  const options: { mode: Mode; icon: string; label: string; desc: string }[] = [
+    { mode: 'private', icon: 'ti-lock', label: 'Solo yo', desc: 'Nadie más lo ve' },
+    { mode: 'all', icon: 'ti-users', label: 'Todos', desc: 'Cualquiera del plan puede verlo y colaborar' },
+    ...(others.length > 1 || mode === 'people' ? [{ mode: 'people' as const, icon: 'ti-user-check', label: 'Algunas personas', desc: 'Elegís con quién' }] : []),
+  ]
 
   return (
     <Sheet open={open} onClose={onClose} title="Compartir">
-      <div style={{ display: 'grid', gap: 10 }}>
-        <p style={{ fontSize: 13, color: 'var(--color-sage)', margin: '0 0 4px' }}>
-          Elegí quién puede ver y colaborar en esta {noun}. Solo vos podés borrarla o renombrarla.
-        </p>
-
-        <OptionRow
-          icon="ti-lock"
-          label="Privada"
-          desc={`Solo vos ves esta ${noun}.`}
-          active={mode === 'private'}
-          onClick={() => setMode('private')}
-        />
-        <OptionRow
-          icon="ti-users"
-          label="Todo el plan"
-          desc="Cualquier integrante puede verla y colaborar."
-          active={mode === 'all'}
-          onClick={() => setMode('all')}
-          disabled={others.length === 0}
-        />
-        <OptionRow
-          icon="ti-user-check"
-          label="Personas puntuales"
-          desc="Elegí con quién compartirla."
-          active={mode === 'people'}
-          onClick={() => setMode('people')}
-          disabled={others.length === 0}
-        />
-
-        {mode === 'people' && (
-          <div style={{ display: 'grid', gap: 6, marginTop: 2 }}>
-            {others.map((m) => {
-              const on = selected.includes(m.id)
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => toggle(m.id)}
-                  style={{ ...personRow, borderColor: on ? 'var(--color-voltage)' : 'var(--color-mist)' }}
-                >
-                  <span style={{ ...avatar, background: m.color || 'var(--color-pollen)' }}>
-                    {m.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span style={{ flex: 1, textAlign: 'left', fontSize: 14 }}>{m.name}</span>
-                  <i
-                    className={`ti ${on ? 'ti-circle-check' : 'ti-circle'}`}
-                    style={{ fontSize: 20, color: on ? 'var(--color-voltage)' : 'var(--color-mist)' }}
-                    aria-hidden
-                  />
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        {others.length === 0 && (
-          <p style={{ fontSize: 13, color: 'var(--color-sage)', margin: 0 }}>
-            Todavía no hay otros integrantes en tu plan para compartir.
-          </p>
-        )}
-
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={!canSave || save.isPending || isLoading}
-          style={{ ...ctaBtn, opacity: !canSave || save.isPending ? 0.55 : 1 }}
-        >
-          {save.isPending ? 'Guardando…' : 'Guardar'}
-        </button>
+      <div className="pui-form">
+        <p className="pui-text pui-muted">Quién puede ver {NOUN[entity]} y colaborar. Borrarlo o cambiarle el nombre sigue siendo cosa tuya.</p>
+        {others.length === 0
+          ? <Notice icon="ti-users" title="Todavía estás solo en el plan" action={<Button size="sm" to="/yo" onClick={onClose}>Invitar</Button>}>Invitá a alguien desde Tu cuenta para compartir.</Notice>
+          : (
+            <>
+              <div className="y-options" role="radiogroup" aria-label="Quién lo ve">
+                {options.map((o) => (
+                  <button key={o.mode} type="button" role="radio" aria-checked={mode === o.mode} className="pui-choice pui-choice--card" onClick={() => setMode(o.mode)}>
+                    <IconTile icon={o.icon} size="sm" />
+                    <span className="pui-row__body"><span className="pui-row__title">{o.label}</span><span className="pui-row__sub">{o.desc}</span></span>
+                    <span className="pui-radio" data-state={mode === o.mode ? 'checked' : undefined} aria-hidden />
+                  </button>
+                ))}
+              </div>
+              {mode === 'people' && (
+                <div className="y-options" role="group" aria-label="Personas">
+                  {others.map((m) => {
+                    const on = selected.includes(m.id)
+                    return (
+                      <button key={m.id} type="button" role="checkbox" aria-checked={on} className="pui-choice pui-choice--card" onClick={() => setSelected((s) => (on ? s.filter((x) => x !== m.id) : [...s, m.id]))}>
+                        <Avatar name={m.name} color={m.color} size="sm" /><span className="pui-row__body"><span className="pui-row__title">{m.name}</span></span>
+                        <span className="pui-check" data-state={on ? 'checked' : undefined} aria-hidden />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <Button variant="primary" size="lg" block onClick={onSave} loading={save.isPending} disabled={isLoading || (mode === 'people' && selected.length === 0)}>Guardar cambios</Button>
+            </>
+          )}
       </div>
     </Sheet>
   )
-}
-
-function OptionRow({
-  icon, label, desc, active, onClick, disabled,
-}: {
-  icon: string; label: string; desc: string; active: boolean; onClick: () => void; disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        ...optRow,
-        borderColor: active ? 'var(--color-voltage)' : 'var(--color-mist)',
-        background: active ? 'var(--color-mist)' : 'var(--color-linen)',
-        opacity: disabled ? 0.45 : 1,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-      }}
-    >
-      <i className={`ti ${icon}`} style={{ fontSize: 20, color: 'var(--color-sage)' }} aria-hidden />
-      <span style={{ flex: 1, textAlign: 'left' }}>
-        <span style={{ display: 'block', fontSize: 14, fontWeight: 500 }}>{label}</span>
-        <span style={{ display: 'block', fontSize: 12, color: 'var(--color-sage)' }}>{desc}</span>
-      </span>
-      <i
-        className={`ti ${active ? 'ti-circle-check' : 'ti-circle'}`}
-        style={{ fontSize: 20, color: active ? 'var(--color-voltage)' : 'var(--color-mist)' }}
-        aria-hidden
-      />
-    </button>
-  )
-}
-
-const optRow: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 12, width: '100%',
-  border: '1px solid var(--color-mist)', borderRadius: 12, padding: '12px 14px', boxSizing: 'border-box',
-}
-const personRow: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 12, width: '100%',
-  border: '1px solid var(--color-mist)', borderRadius: 12, padding: '10px 12px',
-  background: 'var(--color-linen)', cursor: 'pointer', boxSizing: 'border-box',
-}
-const avatar: CSSProperties = {
-  width: 28, height: 28, borderRadius: 9999, display: 'inline-flex', alignItems: 'center',
-  justifyContent: 'center', fontSize: 13, fontWeight: 600, color: 'var(--voltage-on-dark, #1a1a1a)', flexShrink: 0,
-}
-const ctaBtn: CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none', borderRadius: 10,
-  padding: 14, fontWeight: 500, cursor: 'pointer', marginTop: 6,
 }

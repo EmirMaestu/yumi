@@ -4,7 +4,7 @@ test('formatMoney ARS: miles con punto, 2 decimales', () => {
   expect(formatMoney(1140000)).toBe('$1.140.000,00')
   expect(formatMoney(0)).toBe('$0,00')
   expect(formatMoney(5400.5)).toBe('$5.400,50')
-  expect(formatMoney(-207000)).toBe('-$207.000,00')
+  expect(formatMoney(-207000)).toBe('−$207.000,00')
 })
 
 test('formatMoney USD y EUR con prefijo propio', () => {
