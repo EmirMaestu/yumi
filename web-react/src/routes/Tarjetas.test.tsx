@@ -63,7 +63,7 @@ test('muestra $0 a pagar cuando no hay resumen cerrado', async () => {
   renderWithProviders(<Tarjetas />)
   expect(await screen.findByText('Mastercard')).toBeInTheDocument()
   // Sin resumen cerrado → mensaje amable como principal; próximo resumen $0
-  expect(screen.getByText('Sin resumen pendiente 🎉')).toBeInTheDocument()
+  expect(screen.getByText('Sin resumen pendiente')).toBeInTheDocument()
   expect(screen.getByText(/\$0,00/)).toBeInTheDocument()
   expect(screen.getByText(/cargá cierre y vencimiento/)).toBeInTheDocument()
 })

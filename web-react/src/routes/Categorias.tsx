@@ -4,6 +4,7 @@ import { useCategories, useCategoryMutations } from '../hooks/useCategories'
 import { useOverview } from '../hooks/useOverview'
 import { type Category } from '../lib/types'
 import { PALETTE } from '../lib/palette'
+import { CATEGORY_ICONS, iconForEmoji } from '../lib/emoji'
 import { Money } from '../lib/privacy'
 import { Page, PageHeader } from '../components/ui/Page'
 import { List, Row } from '../components/ui/List'
@@ -17,14 +18,17 @@ import Field from '../components/form/Field'
 import TextInput from '../components/form/TextInput'
 import { CategoriasSkeleton } from '../components/ui/skeletons'
 
-const EMOJIS = ['🍽', '🍕', '☕', '🍺', '🛒', '🎁', '🏠', '⛽', '🚌', '💊', '👕', '🎬', '✈️', '📱', '💡', '🐶']
-
 function CategoryForm({ initial, monthSpend, onSubmit, onDelete }: {
   initial?: Category; monthSpend: number; onSubmit: (data: { name: string; color?: string; icon?: string }) => void; onDelete?: () => void
 }) {
   const { register, handleSubmit, formState: { errors } } = useForm<{ name: string }>({ defaultValues: { name: initial?.name ?? '' } })
   const [color, setColor] = useState<string>(initial?.color ?? PALETTE[0])
   const [icon, setIcon] = useState<string>(initial?.icon ?? '')
+
+  // El que ya tenía va primero si no está entre los de siempre: guardar sin tocarlo no lo cambia.
+  const saved = initial?.icon
+  const savedIcon = iconForEmoji(saved)
+  const options = saved && savedIcon && !CATEGORY_ICONS.some((o) => iconForEmoji(o.emoji) === savedIcon) ? [{ emoji: saved, label: 'El de ahora' }, ...CATEGORY_ICONS] : CATEGORY_ICONS
 
   return (
     <form onSubmit={handleSubmit((d) => onSubmit({ name: d.name.trim(), color, icon: icon || undefined }))} className="pui-form" noValidate>
@@ -41,9 +45,13 @@ function CategoryForm({ initial, monthSpend, onSubmit, onDelete }: {
         </div>
       </div>
       <div className="pui-field">
-        <span className="pui-field__label">Emoji <span className="pui-field__opt">Opcional</span></span>
-        <div className="y-emojis" role="group" aria-label="Emoji">
-          {EMOJIS.map((e) => <button key={e} type="button" aria-label={`Emoji ${e}`} aria-pressed={icon === e} onClick={() => setIcon((cur) => (cur === e ? '' : e))}>{e}</button>)}
+        <span className="pui-field__label">Ícono <span className="pui-field__opt">Opcional</span></span>
+        <div className="y-iconpick" role="group" aria-label="Ícono">
+          {options.map(({ emoji, label }) => {
+            const name = iconForEmoji(emoji) ?? 'ti-tag'
+            const on = iconForEmoji(icon) === name
+            return <button key={emoji} type="button" aria-label={label} title={label} aria-pressed={on} onClick={() => setIcon(on ? '' : emoji)}><Icon name={name} /></button>
+          })}
         </div>
       </div>
       {initial && <p className="y-footnote">{monthSpend > 0 ? <>Este mes gastaste <Money value={monthSpend} /> en esta categoría.</> : 'Sin gastos este mes en esta categoría.'}</p>}

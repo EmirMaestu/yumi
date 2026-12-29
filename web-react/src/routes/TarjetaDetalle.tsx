@@ -13,6 +13,7 @@ import { Money } from '../lib/privacy'
 import { Page, PageHeader, Section } from '../components/ui/Page'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
+import Icon from '../components/ui/Icon'
 import Button from '../components/ui/Button'
 import Progress from '../components/ui/Progress'
 import { IconTile } from '../components/ui/Avatar'
@@ -131,7 +132,7 @@ export default function TarjetaDetalle() {
                 <span className="pui-money pui-money--hero"><Money value={aPagarAhora} /></span>
                 {venc?.next_due && <p className={vencido ? 'is-negative' : 'y-muted'}>{vencido ? 'Venció' : 'Vence'} el {fmtDayMonth(venc.next_due)}</p>}
               </>
-            ) : <p className="y-paycard__clear">No tenés resumen pendiente 🎉</p>}
+            ) : <p className="y-paycard__clear"><Icon name="ti-confetti" />No tenés resumen pendiente</p>}
             <Button variant={aPagarAhora > 0 ? 'primary' : 'secondary'} size="lg" block onClick={() => setPayOpen(true)}>Registrar pago</Button>
           </Card>
 
