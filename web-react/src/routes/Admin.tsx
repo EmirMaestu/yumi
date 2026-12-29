@@ -168,9 +168,8 @@ function Referidos() {
           {refs.data && !refs.data.ready && <Notice tone="warn" icon="ti-alert-circle">Reiniciá el bot para que genere los códigos de invitación.</Notice>}
           {mine && (
             <Card tone="fog" className="y-invite">
-              {mine.invite_link_wa && <div><p className="pui-label-group">Tu enlace por WhatsApp</p><CopyField text={mine.invite_link_wa} /></div>}
               {mine.invite_link && <div><p className="pui-label-group">Tu enlace por Telegram</p><CopyField text={mine.invite_link} /></div>}
-              {!mine.invite_link_wa && !mine.invite_link && <p>Tu código es <strong>{mine.referral_code ?? 'todavía no hay'}</strong>. Para tener enlaces, configurá <code className="pui-code">BOT_USERNAME</code> o <code className="pui-code">WHATSAPP_NUMBER</code> en el servidor.</p>}
+              {!mine.invite_link && <p>Tu código es <strong>{mine.referral_code ?? 'todavía no hay'}</strong>. Para tener el enlace, configurá <code className="pui-code">BOT_USERNAME</code> en el servidor.</p>}
             </Card>
           )}
           <List>

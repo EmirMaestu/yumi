@@ -8,6 +8,7 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 ### Changed
 - **Rediseño completo de la app, la web de presentación y el ingreso**, sobre la base visual compartida de Patio (`web-react/src/patio-ui/`, copiada sin cambios; lo propio de Yumi está en `src/styles/yumi.css`). Navegación nueva en celular y escritorio, modo claro y oscuro, gráficos, formularios en hojas, menús, avisos e íconos de la app.
 - **Web de presentación nueva** (`landing/`): animaciones con el scroll, conversación de ejemplo para tocar y precios por mes o por año. Ya no usa GSAP, Lenis ni Google Fonts. Ahora son varios archivos: hay que copiar la carpeta entera (ver `deploy/README.md`).
+- **Sin accesos a WhatsApp:** el ingreso, las invitaciones y la web de presentación llevan solo a Telegram. Sin `WHATSAPP_NUMBER` en el servidor, el bot tampoco ofrece enlaces ni `/vincular`.
 - Borrar un movimiento muestra un solo aviso con "Deshacer" (antes salían dos seguidos).
 ### Fixed
 - Un ingreso recurrente se guardaba como gasto.

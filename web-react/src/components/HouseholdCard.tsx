@@ -15,7 +15,7 @@ const MESSAGE = 'Te invito a compartir todo en Yumi: listas, gastos y agenda. To
 export default function HouseholdCard() {
   const { data: h } = useHousehold()
   if (!h) return null
-  const link = h.whatsapp || h.telegram || ''
+  const link = h.telegram || ''
   const canShare = typeof navigator.share === 'function'
   const share = () => { navigator.share({ title: 'Sumate a mi hogar en Yumi', text: MESSAGE, url: link }).catch(() => { /* canceló */ }) }
 
@@ -37,7 +37,7 @@ export default function HouseholdCard() {
                 {link && (
                   <div className="pui-actions">
                     <Button icon="ti-brand-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(`${MESSAGE} ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</Button>
-                    {h.telegram && <Button icon="ti-brand-telegram" href={`https://t.me/share/url?url=${encodeURIComponent(h.telegram)}&text=${encodeURIComponent(MESSAGE)}`} target="_blank" rel="noreferrer">Telegram</Button>}
+                    <Button icon="ti-brand-telegram" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(MESSAGE)}`} target="_blank" rel="noreferrer">Telegram</Button>
                     {canShare && <Button icon="ti-share" onClick={share}>Otra app</Button>}
                   </div>
                 )}

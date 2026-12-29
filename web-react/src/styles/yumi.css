@@ -211,7 +211,6 @@
   .y-banner__head > .pui-iconbtn { margin: -.5rem -.5rem 0 0; }
   .y-auth__head { display: grid; gap: .75rem; justify-items: start; }
   .y-auth__new { display: flex; align-items: center; gap: .75rem; }
-  .y-auth__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .y-says { display: grid; justify-items: start; gap: .625rem; margin: 0; padding: 0; list-style: none; }
   .y-says > li { display: inline-flex; align-items: center; gap: .625rem; padding: .75rem 1.125rem; border-radius: var(--pui-r-lg) var(--pui-r-lg) var(--pui-r-lg) var(--pui-r-xs); background: var(--pui-fog); font-weight: 500; }
   .y-says .y-icon { color: var(--pui-accent); }

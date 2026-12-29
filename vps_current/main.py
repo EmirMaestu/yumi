@@ -2515,7 +2515,7 @@ async def post_init(app):
             ("listas", "Todas tus listas"),
             ("meta", "Meta semanal de un habito"),
             ("invitar", "Sumar a tu familia/pareja (segun tu plan)"),
-            ("vincular", "Vincular este Telegram con tu WhatsApp"),
+            *([("vincular", "Vincular este Telegram con tu WhatsApp")] if os.environ.get("WHATSAPP_NUMBER", "").strip() else []),
             ("compartirtodo", "Compartir todo con mi hogar"),
             ("privadotodo", "Volver todo a privado"),
             ("password", "Cambiar clave del dashboard"),
@@ -2750,17 +2750,19 @@ async def vincular_cmd(update, context):
     u = get_user_by_tg(update.effective_user.id)
     if not u:
         await send_register_prompt(update); return
+    num = os.environ.get("WHATSAPP_NUMBER", "").strip().lstrip("+")
+    if not num:  # sin número configurado no hay WhatsApp al que mandar el código
+        await update.message.reply_text("Yumi ya no atiende por WhatsApp. Seguimos por acá, en Telegram.")
+        return
     code = gen_referral_code(6).upper()
     conn = sqlite3.connect(DB_PATH)
     conn.execute("UPDATE users SET link_code=?, link_code_exp=datetime('now','+15 minutes') WHERE id=?", (code, u["id"]))
     conn.commit(); conn.close()
-    num = os.environ.get("WHATSAPP_NUMBER", "").strip().lstrip("+")
     msg = ("🔗 *Vincular tu WhatsApp con esta cuenta*\n\n"
            "Mandá este mensaje al WhatsApp de Yumi:\n\n"
            f"`vincular {code}`\n\n"
-           "Así vas a ver lo mismo en Telegram y en WhatsApp. (El código vence en 15 minutos.)")
-    if num:
-        msg += f"\n\nO tocá: https://wa.me/{num}?text=vincular%20{code}"
+           "Así vas a ver lo mismo en Telegram y en WhatsApp. (El código vence en 15 minutos.)"
+           f"\n\nO tocá: https://wa.me/{num}?text=vincular%20{code}")
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 

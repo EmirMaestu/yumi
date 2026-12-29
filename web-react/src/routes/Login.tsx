@@ -7,7 +7,6 @@ import Icon from '../components/ui/Icon'
 import { IconTile } from '../components/ui/Avatar'
 
 const TELEGRAM_URL = 'https://t.me/assistant_emir_bot'
-const WHATSAPP_URL = 'https://wa.me/5492615785056'
 const EXAMPLES = [
   { icon: 'ti-receipt', text: 'Gasté 12.400 en nafta' },
   { icon: 'ti-shopping-cart', text: 'Sumá yerba al súper' },
@@ -79,10 +78,7 @@ export default function Login() {
             <IconTile icon="ti-users" />
             <p className="y-muted">Yumi es por invitación. Pedile el enlace a quien te invitó, o escribinos y empezás ahí mismo.</p>
           </div>
-          <div className="y-auth__links">
-            <Button variant="outline" icon="ti-brand-telegram" href={TELEGRAM_URL}>Telegram</Button>
-            <Button variant="outline" icon="ti-brand-whatsapp" href={WHATSAPP_URL}>WhatsApp</Button>
-          </div>
+          <Button variant="outline" block icon="ti-brand-telegram" href={TELEGRAM_URL}>Escribir por Telegram</Button>
         </div>
       </main>
     </div>
