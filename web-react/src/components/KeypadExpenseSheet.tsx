@@ -12,6 +12,7 @@ import { todayISODate, dateToNoonISO } from '../lib/format'
 // uso (localStorage). "Cambiar tipo" cae a la hoja completa (ingreso/transfer/etc.).
 const LAST_ACC = 'yumi_last_account'
 const LAST_CAT = 'yumi_last_category'
+const NO_CAT = 'none' // Radix Select no admite value=''
 
 // Formatea el string en construcción (dígitos + una coma decimal) a "$1.234,5".
 function displayAmount(raw: string): string {
@@ -74,7 +75,7 @@ export default function KeypadExpenseSheet({ open, onClose, onChangeType }: {
   const accName = (accounts.data ?? []).find((a) => a.id === accountId)?.name
   const catName = (categories.data ?? []).find((c) => c.id === categoryId)?.name
   const accountOpts = (accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))
-  const categoryOpts = [{ value: '', label: 'Sin categoría' }, ...(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))]
+  const categoryOpts = [{ value: NO_CAT, label: 'Sin categoría' }, ...(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))]
 
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del']
 
@@ -98,7 +99,7 @@ export default function KeypadExpenseSheet({ open, onClose, onChangeType }: {
         {/* Chips: cuenta y categoría (último uso), fecha fija Hoy */}
         <div style={{ display: 'flex', gap: 7, justifyContent: 'center', flexWrap: 'wrap', padding: '6px 0 2px' }}>
           <Select value={accountId ? String(accountId) : undefined} onValueChange={(v) => setAccountId(Number(v))} options={accountOpts} placeholder="Cuenta…" ariaLabel="Cuenta" style={chipSelect} />
-          <Select value={categoryId ? String(categoryId) : ''} onValueChange={(v) => setCategoryId(v ? Number(v) : undefined)} options={categoryOpts} placeholder="Categoría…" ariaLabel="Categoría" style={chipSelect} />
+          <Select value={categoryId ? String(categoryId) : NO_CAT} onValueChange={(v) => setCategoryId(v === NO_CAT ? undefined : Number(v))} options={categoryOpts} placeholder="Categoría…" ariaLabel="Categoría" style={chipSelect} />
           <span style={chipStatic}>Hoy</span>
         </div>
 

@@ -144,7 +144,7 @@ function ListaCard({
                 {item.done === 1 && <i className="ti ti-check" style={{ fontSize: 11, color: 'var(--voltage-on-dark)' }} aria-hidden />}
               </button>
               <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500, textDecoration: item.done === 1 ? 'line-through' : 'none', color: 'var(--color-obsidian-ink)' }}>
-                {item.qty != null && <span style={{ fontWeight: 600 }}>{item.qty}{item.unit ? ` ${item.unit}` : ''} </span>}
+                {item.qty != null && <span style={{ fontWeight: 600 }}>{item.qty.toLocaleString('es-AR')}{item.unit ? ` ${item.unit}` : ''} </span>}
                 {item.text}
               </span>
               <button onClick={() => onDeleteItem(item.id)} aria-label={`Borrar ${item.text}`} style={{ ...iconBtn, color: 'var(--color-mist)' }}>

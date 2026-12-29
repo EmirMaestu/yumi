@@ -7,7 +7,7 @@ import { useRecurring, useRecurringMutations } from '../hooks/useRecurring'
 import { useTransactions } from '../hooks/useTransactions'
 import { type Recurring } from '../lib/types'
 import { enCuotas as calcEnCuotas, deudaTotal, cuotaActual, aPagarCard, cicloEnCurso, cicloArs, recurrenteMensual } from '../lib/cards'
-import { formatMoney, todayISODate } from '../lib/format'
+import { formatMoney, formatDayHeader, todayISODate } from '../lib/format'
 import { Money } from '../lib/privacy'
 import Card from '../components/ui/Card'
 import Modal from '../components/ui/Modal'
@@ -119,7 +119,7 @@ function MovimientosTarjeta({ accId }: { accId: number }) {
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ fontSize: 14, fontWeight: 500 }}>{t.description}</span><br />
             <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>
-              {t.cat_name ?? 'sin categoría'} · {t.occurred_at.slice(0, 10)}
+              {t.cat_name ?? 'sin categoría'} · {formatDayHeader(t.occurred_at)}
             </span>
           </span>
           <span style={{ fontSize: 15, fontWeight: 500, flexShrink: 0, color: t.type === 'ingreso' ? '#3b6d11' : 'var(--color-obsidian-ink)' }}>

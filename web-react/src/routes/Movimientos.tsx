@@ -139,7 +139,7 @@ export default function Movimientos() {
       {/* Navegador de mes fijo */}
       <div style={monthNav}>
         <button onClick={() => stepMonth(-1)} aria-label="Mes anterior" style={monthArrow}>‹</button>
-        <span style={{ fontSize: 14, fontWeight: 500, textTransform: 'capitalize' }}>{monthLabel} {period.mode === 'month' ? period.year : ''}</span>
+        <span style={{ fontSize: 14, fontWeight: 500, textTransform: 'capitalize' }}>{monthLabel}</span>
         <button onClick={() => stepMonth(1)} disabled={atCurrentMonth} aria-label="Mes siguiente" style={{ ...monthArrow, opacity: atCurrentMonth ? 0.35 : 1 }}>›</button>
       </div>
 

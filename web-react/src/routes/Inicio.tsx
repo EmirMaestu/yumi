@@ -19,8 +19,7 @@ import AlertPill from '../components/ui/AlertPill'
 import { InicioSkeleton } from '../components/ui/skeletons'
 import EmptyState from '../components/ui/EmptyState'
 import SectionCard from '../components/ui/SectionCard'
-
-function daysUntil(dateStr?: string): number | null { if (!dateStr) return null; return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000) }
+import { daysUntil } from '../lib/dates'
 
 export default function Inicio() {
   const ctx = useOutletContext<LayoutCtx | null>()
@@ -68,7 +67,7 @@ export default function Inicio() {
       {/* Acciones del número grande (mismo patrón que el home) */}
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: '16px 18px 4px' }}>
         <ActionTile icon="ti-plus" label="Cargar gasto" onClick={openExpense} />
-        <ActionTile icon="ti-plus" label="Ingreso" onClick={() => openAdd('gasto')} />
+        <ActionTile icon="ti-plus" label="Ingreso" onClick={() => openAdd('ingreso')} />
         <ActionTile icon="ti-credit-card" label="Pagar tarjeta" onClick={() => nav('/tarjetas')} />
       </section>
       {(k.anomalias?.length ?? 0) > 0 && (
@@ -109,7 +108,7 @@ export default function Inicio() {
           {creditCards.map((card) => {
             const v = venc.data?.find((x) => x.account_id === card.id)
             const aPagar = aPagarCard(v)
-            const dias = daysUntil(v?.next_closing)
+            const dias = v?.next_closing ? daysUntil(v.next_closing) : null
             return (
               <Link
                 key={card.id}

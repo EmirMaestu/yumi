@@ -14,13 +14,9 @@ import EmptyState from '../components/ui/EmptyState'
 import ShareSheet from '../components/ui/ShareSheet'
 import ShareBadge from '../components/ui/ShareBadge'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
+import { fmtTime } from '../lib/dates'
 
 // ── helpers ─────────────────────────────────────────────────────────────────
-
-function fmtTime(iso: string) {
-  const d = new Date(iso)
-  return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(d)
-}
 
 // Local-time day key (YYYY-MM-DD). Using toISOString() here would convert to UTC
 // and bucket evening events (e.g. 21:00 in UTC-3 Argentina) into the next day.

@@ -4,6 +4,7 @@ import { useCategories } from '../hooks/useCategories'
 import { useTxMutations } from '../hooks/useTransactions'
 import { Money } from '../lib/privacy'
 import { dateToNoonISO, todayISODate } from '../lib/format'
+import { fmtFullDate } from '../lib/dates'
 import { type Transaction } from '../lib/types'
 
 const KIND_LABEL: Record<string, string> = { transfer: 'Transferencia', card_payment: 'Pago de tarjeta', adjustment: 'Ajuste' }
@@ -56,7 +57,7 @@ export default function TxDetailSheet({ tx, open, onClose, onEdit }: {
           </div>
         )}
         <Row label="Cuenta" value={tx.acc_name ?? tx.account_name ?? '—'} />
-        <Row label="Fecha" value={tx.occurred_at.slice(0, 10)} />
+        <Row label="Fecha" value={fmtFullDate(tx.occurred_at)} />
         {tx.owner_name && <Row label="Cargado por" value={tx.owner_name} />}
 
         {(tx.created_at || tx.owner_name) && (

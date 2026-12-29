@@ -5,6 +5,7 @@ import { useTxMutations } from '../hooks/useTransactions'
 import { formatMoney } from '../lib/format'
 import { parseAmount } from '../lib/parseAmount'
 import { type Balance, type Currency } from '../lib/types'
+import { nowLocalInput } from '../lib/dates'
 
 interface Props {
   account: { id: number; name: string; balances?: Balance[] }
@@ -48,7 +49,7 @@ export default function AdjustBalanceModal({ account, open, onClose }: Props) {
         account_id: account.id,
         description: 'Ajuste de saldo',
         kind: 'adjustment',
-        occurred_at: new Date().toISOString().slice(0, 16),
+        occurred_at: nowLocalInput(),
       },
       { onSuccess: handleClose },
     )

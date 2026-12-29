@@ -15,9 +15,12 @@ import { parseAmount } from '../lib/parseAmount'
 import { todayISODate, dateToNoonISO } from '../lib/format'
 import { CURRENCY_CODES, CURRENCY_OPTS } from '../lib/currencies'
 import { apiGet } from '../lib/api'
+import { nowLocalInput } from '../lib/dates'
 
 // ---------- quick-type selector ----------
 export type QuickType = 'gasto' | 'tarea' | 'nota' | 'evento' | 'recordatorio'
+// 'ingreso' abre la pestaña de plata ya parada en Ingreso.
+export type AddType = QuickType | 'ingreso'
 
 const QUICK_TYPES: { value: QuickType; label: string }[] = [
   { value: 'gasto', label: 'Gasto' },
@@ -87,8 +90,8 @@ const errStyle: React.CSSProperties = { color: 'var(--color-error)', fontSize: 1
 
 // ---------- sub-forms ----------
 
-function GastoForm({ onClose }: { onClose: () => void }) {
-  const [tipo, setTipo] = useState<'gasto' | 'ingreso' | 'transferencia'>('gasto')
+function GastoForm({ onClose, initial = 'gasto' }: { onClose: () => void; initial?: 'gasto' | 'ingreso' }) {
+  const [tipo, setTipo] = useState<'gasto' | 'ingreso' | 'transferencia'>(initial)
   const tipoOpts = [
     { value: 'gasto', label: 'Gasto' },
     { value: 'ingreso', label: 'Ingreso' },
@@ -250,7 +253,7 @@ function EventoForm({ onClose }: { onClose: () => void }) {
   const { create } = useEventosMutations()
   const { register, handleSubmit, formState: { errors } } = useForm<EventoInput>({
     resolver: zodResolver(eventoSchema),
-    defaultValues: { starts_at: new Date().toISOString().slice(0, 16) },
+    defaultValues: { starts_at: nowLocalInput() },
   })
   const onSubmit: SubmitHandler<EventoInput> = (v) => {
     create.mutate({
@@ -276,7 +279,7 @@ function RecordatorioForm({ onClose }: { onClose: () => void }) {
   const { create } = useRecordatoriosMutations()
   const { register, handleSubmit, formState: { errors } } = useForm<RecordatorioInput>({
     resolver: zodResolver(recordatorioSchema),
-    defaultValues: { remind_at: new Date().toISOString().slice(0, 16) },
+    defaultValues: { remind_at: nowLocalInput() },
   })
   const onSubmit: SubmitHandler<RecordatorioInput> = (v) => create.mutate(v, { onSuccess: onClose })
 
@@ -316,16 +319,16 @@ function TypeSwitcher({ value, onChange }: { value: QuickType; onChange: (v: Qui
 }
 
 // ---------- main component ----------
-export default function QuickAddSheet({ open, onClose, initialType }: { open: boolean; onClose: () => void; initialType?: QuickType }) {
+export default function QuickAddSheet({ open, onClose, initialType }: { open: boolean; onClose: () => void; initialType?: AddType }) {
   const [quickType, setQuickType] = useState<QuickType>('gasto')
   // Al abrir desde una acción rápida del Inicio, arranca en el tipo pedido.
-  useEffect(() => { if (open && initialType) setQuickType(initialType) }, [open, initialType])
+  useEffect(() => { if (open && initialType) setQuickType(initialType === 'ingreso' ? 'gasto' : initialType) }, [open, initialType])
 
   return (
     <Sheet open={open} onClose={onClose} title="Agregar">
       <div style={{ display: 'grid', gap: 16 }}>
         <TypeSwitcher value={quickType} onChange={setQuickType} />
-        {quickType === 'gasto' && <GastoForm onClose={onClose} />}
+        {quickType === 'gasto' && <GastoForm key={initialType} onClose={onClose} initial={initialType === 'ingreso' ? 'ingreso' : 'gasto'} />}
         {quickType === 'tarea' && <TareaForm onClose={onClose} />}
         {quickType === 'nota' && <NotaForm onClose={onClose} />}
         {quickType === 'evento' && <EventoForm onClose={onClose} />}

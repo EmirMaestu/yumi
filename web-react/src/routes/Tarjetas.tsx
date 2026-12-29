@@ -14,6 +14,7 @@ import EmptyState from '../components/ui/EmptyState'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import CardActions from '../components/ui/CardActions'
 import AccountForm from '../components/AccountForm'
+import { daysUntil } from '../lib/dates'
 
 function fmtDay(d?: string): string { return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '—' }
 
@@ -39,7 +40,7 @@ export default function Tarjetas() {
         const v = venc.data?.find((x) => x.account_id === card.id)
         const aPagar = aPagarCard(v)                                // resumen a pagar (lo que vence)
         const enCurso = cicloEnCurso(card.id, v, recurring.data)    // próximo resumen (proyección)
-        const dias = v?.next_closing ? Math.ceil((new Date(v.next_closing).getTime() - Date.now()) / 86_400_000) : null
+        const dias = v?.next_closing ? daysUntil(v.next_closing) : null
         const hasVenc = !!v
         return (
           <Card

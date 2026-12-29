@@ -7,7 +7,7 @@ import { useRecordatorios } from '../hooks/useRecordatorios'
 import { apiGet } from '../lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { type Transaction } from '../lib/types'
-import { formatMoney } from '../lib/format'
+import { formatMoney, formatDayHeader } from '../lib/format'
 import { type QuickType } from '../components/QuickAddSheet'
 import { type LayoutCtx } from '../components/nav/AppLayout'
 import EmptyState from '../components/ui/EmptyState'
@@ -173,7 +173,7 @@ export default function Buscar() {
             <RowLink key={`tx-${t.id}`} to="/movimientos" last={i === arr.length - 1 && filteredTx.length <= 6}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={rowTitle}>{t.description}</div>
-                <div style={rowSub}>{t.occurred_at.slice(0, 10)}{t.acc_name || t.account_name ? ` · ${t.acc_name ?? t.account_name}` : ''}</div>
+                <div style={rowSub}>{formatDayHeader(t.occurred_at)}{t.acc_name || t.account_name ? ` · ${t.acc_name ?? t.account_name}` : ''}</div>
               </div>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-obsidian-ink)', flexShrink: 0 }}>
                 {t.type === 'gasto' ? '−' : '+'}{formatMoney(Math.abs(t.amount), t.currency)}

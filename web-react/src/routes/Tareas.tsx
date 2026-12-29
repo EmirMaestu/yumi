@@ -15,6 +15,7 @@ import Select from '../components/ui/Select'
 import ShareSheet from '../components/ui/ShareSheet'
 import ShareBadge from '../components/ui/ShareBadge'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
+import { daysUntil, fmtDayMonth, parseUtc } from '../lib/dates'
 
 const PRIORITY_OPTS = [
   { value: 'alta', label: 'Alta' },
@@ -97,12 +98,13 @@ function TareaModal({
   )
 }
 
-const PRIORITY_ORDER = { alta: 0, media: 1, baja: 2 }
-
-// límite fin-de-día de hoy (local); tareas con due_at anterior = vencidas
-function endOfToday(): number {
-  const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime()
+// 'Hoy' / 'Mañana' / 'dd/mm'
+function fmtDue(due: string): string {
+  const n = daysUntil(due)
+  return n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : fmtDayMonth(due)
 }
+
+const PRIORITY_ORDER = { alta: 0, media: 1, baja: 2 }
 
 type FilterVal = 'all' | 'done' | number // number = user_id de integrante
 
@@ -130,8 +132,8 @@ export default function Tareas() {
   const pendientes = (typeof filter === 'number' ? pendientesAll.filter((t) => t.user_id === filter) : pendientesAll)
     .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
 
-  const eod = endOfToday()
-  const vencidas = pendientes.filter((t) => t.due_at && new Date(t.due_at).getTime() < eod && new Date(t.due_at).getTime() < Date.now())
+  // Vencida = su día ya pasó. La que vence hoy todavía está a tiempo.
+  const vencidas = pendientes.filter((t) => t.due_at && daysUntil(t.due_at) < 0)
   const restantes = pendientes.filter((t) => !vencidas.includes(t))
 
   const tuyas = pendientesAll.filter((t) => t.user_id === me?.id).length
@@ -278,7 +280,7 @@ function TareaRow({
 }) {
   const doneStatus = tarea.status === 'hecha'
   const dueLabel = tarea.due_at
-    ? new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit' }).format(new Date(tarea.due_at))
+    ? fmtDue(tarea.due_at)
     : null
 
   return (
@@ -308,7 +310,7 @@ function TareaRow({
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 2, flexWrap: 'wrap', alignItems: 'center' }}>
             {doneStatus && tarea.completed_at && (
-              <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>Hecha {new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit' }).format(new Date(tarea.completed_at))}</span>
+              <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>Hecha {fmtDayMonth(parseUtc(tarea.completed_at))}</span>
             )}
             {!doneStatus && dueLabel && (
               <span style={{ fontSize: 11, color: overdue ? 'var(--color-error)' : 'var(--color-sage)' }}>

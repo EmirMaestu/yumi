@@ -1084,7 +1084,9 @@ def api_overview2(user=Depends(require_user), scope: str = Cookie("mine")):
         for r in conn.execute(
             f"SELECT id,description,amount,currency FROM recurring WHERE active=1 AND next_occurrence<=? {uf_x} ORDER BY next_occurrence LIMIT 5",
             [hoy] + uf_xp).fetchall():
-            hoy_items.append({"tipo": "recurrente", "titulo": f"{r['description']} ${r['amount']:,.0f}", "sub": "Recurrente · se cobra hoy", "hora": "auto"})
+            monto = f"{r['amount']:,.0f}".replace(",", ".")  # miles con punto (es-AR)
+            simbolo = "US$" if r["currency"] == "USD" else "$"
+            hoy_items.append({"tipo": "recurrente", "titulo": f"{r['description']} {simbolo}{monto}", "sub": "Recurrente · se cobra hoy", "hora": "auto"})
 
         por_cat = [dict(r) for r in conn.execute(
             f"SELECT COALESCE(c.name,'(sin categoría)') AS cat, c.color AS color, SUM(t.amount) AS total "

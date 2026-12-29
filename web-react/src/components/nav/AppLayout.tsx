@@ -4,20 +4,20 @@ import TopBar from './TopBar'
 import BottomNav from './BottomNav'
 import Sidebar from './Sidebar'
 import MoreSheet from './MoreSheet'
-import QuickAddSheet, { type QuickType } from '../QuickAddSheet'
+import QuickAddSheet, { type AddType } from '../QuickAddSheet'
 import KeypadExpenseSheet from '../KeypadExpenseSheet'
 
 // Contexto para que las pantallas (ej. las acciones rápidas del Inicio) abran
 // la hoja "Agregar" en el tipo que quieran, o el teclado de gasto rápido (1c).
-export interface LayoutCtx { openAdd: (t?: QuickType) => void; openExpense: () => void }
+export interface LayoutCtx { openAdd: (t?: AddType) => void; openExpense: () => void }
 
 export default function AppLayout({ children }: { children?: ReactNode }) {
   const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 1024)
   const [addOpen, setAddOpen] = useState(false)
-  const [addType, setAddType] = useState<QuickType>('gasto')
+  const [addType, setAddType] = useState<AddType>('gasto')
   const [keypadOpen, setKeypadOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const openAdd = (t: QuickType = 'gasto') => { setAddType(t); setAddOpen(true) }
+  const openAdd = (t: AddType = 'gasto') => { setAddType(t); setAddOpen(true) }
   const openExpense = () => setKeypadOpen(true)
   const ctx: LayoutCtx = { openAdd, openExpense }
   const keypad = (

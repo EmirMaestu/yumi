@@ -10,15 +10,15 @@ import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
+import { dayKey } from '../lib/dates'
 
-// Últimos 7 días (claves YYYY-MM-DD). Se mantiene el criterio previo (toISOString)
-// para no cambiar el bucketing respecto de logged_at.slice(0,10).
+// Últimos 7 días (claves locales YYYY-MM-DD; el servidor guarda logged_at en hora local).
 function getLast7Days(): string[] {
   const days: string[] = []
   for (let i = 6; i >= 0; i--) {
     const d = new Date()
     d.setDate(d.getDate() - i)
-    days.push(d.toISOString().slice(0, 10))
+    days.push(dayKey(d))
   }
   return days
 }
@@ -117,7 +117,7 @@ function currentStreak(days: Set<string>, last7: string[]): number {
   // si hoy no tiene, arrancamos desde ayer (la racha sigue viva hasta hoy)
   if (!days.has(today)) d.setDate(d.getDate() - 1)
   let streak = 0
-  while (days.has(d.toISOString().slice(0, 10))) {
+  while (days.has(dayKey(d))) {
     streak++
     d.setDate(d.getDate() - 1)
   }
