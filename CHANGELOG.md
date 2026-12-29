@@ -5,6 +5,8 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 > Regla: cada tanda de features = bump de versión (MINOR), entrada en este archivo, tag de git (`vX.Y.Z`) y redeploy. `1.0.0` = lanzamiento del **asistente completo** (no solo finanzas).
 
 ## [Unreleased]
+### Fixed
+- Una categoría con el emoji 🔁 muestra su ícono en lugar de la etiqueta general.
 
 ## [1.8.1] - 2026-12-29
 ### Changed

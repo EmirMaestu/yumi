@@ -12,6 +12,8 @@ const CATALOG: [icon: string, emojis: string][] = [
   ['ti-luggage', '🧳'],
   ['ti-receipt', '🧾'],
   ['ti-tag', '🏷'],
+  ['ti-repeat', '🔁🔄🔃'],
+  ['ti-id', '🪪'],
   ['ti-salad', '🥬🥗🥦'],
   ['ti-pencil', '✏✍'],
   ['ti-meat', '🥩🍖🍗'],
