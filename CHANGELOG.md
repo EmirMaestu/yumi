@@ -5,6 +5,8 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 > Regla: cada tanda de features = bump de versión (MINOR), entrada en este archivo, tag de git (`vX.Y.Z`) y redeploy. `1.0.0` = lanzamiento del **asistente completo** (no solo finanzas).
 
 ## [Unreleased]
+
+## [1.9.0] - 2026-12-29
 ### Added
 - **Entrar con la cuenta Patio**, la misma de todas las apps (`vps_current/patio.py`). La primera vez se escribe el usuario y la clave de Yumi, y las dos cuentas quedan unidas. Apagado hasta cargar `PATIO_URL` y `PATIO_CLIENT_SECRET` (igual a `CLIENT_SECRET_YUMI` en la cuenta) en el `.env` del servidor. El ingreso de siempre sigue andando.
 ### Fixed
