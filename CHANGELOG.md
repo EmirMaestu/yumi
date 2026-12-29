@@ -6,6 +6,13 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-29
+### Added
+- **Entrar con la cuenta Patio**, la misma de todas las apps (`vps_current/patio.py`). La primera vez se escribe el usuario y la clave de Yumi, y las dos cuentas quedan unidas. Apagado hasta cargar `PATIO_URL` y `PATIO_CLIENT_SECRET` (igual a `CLIENT_SECRET_YUMI` en la cuenta) en el `.env` del servidor. El ingreso de siempre sigue andando.
+### Fixed
+- **Reiniciar el servicio ya no cierra las sesiones de la web:** ahora se guardan en la base (`web_sessions`), con el hash del token.
+- Cambiar la clave con `/password` cierra las sesiones abiertas con la anterior.
+
 ## [1.8.1] - 2026-12-29
 ### Changed
 - **La app ya no muestra emojis:** categorías, listas, presupuestos y movimientos usan un ícono parecido al emoji guardado, y las categorías se eligen por ícono. Lo guardado no cambia y el bot sigue usando los emojis en sus mensajes.

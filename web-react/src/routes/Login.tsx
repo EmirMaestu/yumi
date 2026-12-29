@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LogoMark } from '../components/nav/Logo'
 import Button from '../components/ui/Button'
 import IconButton from '../components/ui/IconButton'
@@ -13,12 +13,27 @@ const EXAMPLES = [
   { icon: 'ti-calendar', text: 'Dentista el jueves a las 16' },
 ]
 
+// Lo que puede traer la vuelta de Patio en ?patio=. Nunca se muestra un texto que venga en la dirección.
+const PATIO_ERRORS: Record<string, string> = {
+  error: 'No pudimos entrar con tu cuenta Patio. Probá de nuevo.',
+  vencido: 'El ingreso con Patio venció. Probá de nuevo.',
+  limite: 'Demasiados intentos. Esperá unos minutos.',
+}
+
 export default function Login() {
+  const [patio, setPatio] = useState<{ enabled: boolean; pending: string | null }>({ enabled: false, pending: null })
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => PATIO_ERRORS[new URLSearchParams(location.search).get('patio') ?? ''] ?? '')
+  // Entró a Patio pero su usuario de Yumi todavía no está unido: lo escribe por única vez.
+  const linking = patio.pending !== null
+
+  useEffect(() => {
+    // Sin respuesta queda el ingreso de siempre.
+    fetch('/api/patio/estado').then((res) => (res.ok ? res.json() : null)).then((data) => { if (data) setPatio(data) }).catch(() => {})
+  }, [])
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -27,7 +42,7 @@ export default function Login() {
     setError('')
     setBusy(true)
     try {
-      const res = await fetch('/login', {
+      const res = await fetch(linking ? '/api/patio/unir' : '/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -55,9 +70,17 @@ export default function Login() {
         <div className="pui-auth__form">
           <div className="y-auth__head">
             <span className="pui-appmark pui-appmark--lg"><LogoMark /></span>
-            <h1 className="pui-title pui-title--screen">Entrá a Yumi</h1>
-            <p className="pui-muted">Con el usuario y la clave que te dio el bot. ¿Querés cambiarla? Escribile <code className="pui-code">/password</code>.</p>
+            <h1 className="pui-title pui-title--screen">{linking ? 'Uní tu usuario de Yumi' : 'Entrá a Yumi'}</h1>
+            {linking
+              ? <p className="pui-muted">Entraste a Patio como <strong className="pui-strong">{patio.pending}</strong>. Escribí por única vez el usuario y la clave que te dio el bot; la próxima entrás directo con Patio.</p>
+              : <p className="pui-muted">{patio.enabled ? 'Con tu cuenta Patio, la misma de todas las apps.' : <>Con el usuario y la clave que te dio el bot. ¿Querés cambiarla? Escribile <code className="pui-code">/password</code>.</>}</p>}
           </div>
+          {patio.enabled && !linking && (
+            <>
+              <Button variant="primary" size="lg" block href="/api/patio/login">Entrar con Patio</Button>
+              <div className="pui-auth__or">o con tu usuario de Yumi</div>
+            </>
+          )}
           <form onSubmit={onSubmit} className="pui-form" noValidate>
             <div className="pui-field">
               <label className="pui-field__label" htmlFor="login-user">Usuario</label>
@@ -71,7 +94,8 @@ export default function Login() {
               </div>
             </div>
             {error && <Notice tone="danger" icon="ti-alert-circle">{error}</Notice>}
-            <Button type="submit" variant="primary" size="lg" block loading={busy}>Entrar</Button>
+            <Button type="submit" variant={patio.enabled && !linking ? 'outline' : 'primary'} size="lg" block loading={busy}>{linking ? 'Unir y entrar' : 'Entrar'}</Button>
+            {linking && <Button variant="ghost" block href="/api/patio/login?otra=1">Usar otra cuenta Patio</Button>}
           </form>
           <div className="pui-auth__or">¿Todavía no tenés cuenta?</div>
           <div className="y-auth__new">

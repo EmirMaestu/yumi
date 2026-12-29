@@ -35,6 +35,7 @@ import streaks
 import shopping
 import dates
 import finance_alerts
+import web_sessions
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -2819,8 +2820,10 @@ async def password_cmd(update, context):
         await update.message.reply_text("Minimo 6 caracteres."); return
     conn = sqlite3.connect(DB_PATH)
     conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(new), u['id']))
-    conn.commit(); conn.close()
-    await update.message.reply_text(f"✅ Password actualizada para «{u['username']}».")
+    conn.commit()
+    web_sessions.init(conn); web_sessions.delete_for_user(conn, u['id'])  # quien haya entrado con la anterior queda afuera
+    conn.close()
+    await update.message.reply_text(f"✅ Password actualizada para «{u['username']}». En la web vas a tener que entrar de nuevo.")
 
 
 async def addcuenta_cmd(update, context):
