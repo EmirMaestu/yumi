@@ -1,5 +1,5 @@
 // Preferencia de tema: claro / oscuro / seguir el sistema. Persistida en localStorage.
-// Aplica html[data-theme="light"|"dark"] (los overrides viven en styles/theme.css).
+// Aplica html[data-theme="light"|"dark"] (los colores de cada tema vienen del kit, patio-ui/).
 export type ThemePref = 'system' | 'light' | 'dark'
 const KEY = 'yumi.theme'
 

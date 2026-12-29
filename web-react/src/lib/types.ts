@@ -175,6 +175,7 @@ export interface Category {
 }
 
 export interface Recurring {
+  type?: 'gasto' | 'ingreso'
   id: number
   description: string
   amount: number

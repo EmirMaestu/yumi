@@ -1,229 +1,179 @@
-import { type CSSProperties } from 'react'
-import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { type LayoutCtx } from '../components/nav/AppLayout'
 import { useOverview } from '../hooks/useOverview'
 import { useVencimientos } from '../hooks/useVencimientos'
 import { useAccountsWithBalances } from '../hooks/useAccounts'
 import { useRecurring } from '../hooks/useRecurring'
 import { useCategories } from '../hooks/useCategories'
-import { useBudgets, budgetPct, budgetColor } from '../hooks/useBudgets'
+import { useBudgets, budgetPct, budgetTone } from '../hooks/useBudgets'
 import { useSplitsSummary } from '../hooks/useSplits'
 import { formatMoney, formatUsdApprox } from '../lib/format'
-import { Money } from '../lib/privacy'
+import { Money, usePrivacy } from '../lib/privacy'
 import { enCuotas as calcEnCuotas, cicloEnCursoTotal, aPagarCard, aPagarTotal } from '../lib/cards'
+import { daysUntil, fmtDayMonth, fmtTime } from '../lib/dates'
+import { Page, Section } from '../components/ui/Page'
 import Card from '../components/ui/Card'
-import TickMark from '../components/ui/TickMark'
+import Button from '../components/ui/Button'
+import QuickAction from '../components/ui/QuickAction'
+import Icon from '../components/ui/Icon'
+import Badge from '../components/ui/Badge'
+import Notice from '../components/ui/Notice'
+import Progress from '../components/ui/Progress'
 import StatNumber from '../components/ui/StatNumber'
 import CategoryBar from '../components/ui/CategoryBar'
-import AlertPill from '../components/ui/AlertPill'
-import { InicioSkeleton } from '../components/ui/skeletons'
-import EmptyState from '../components/ui/EmptyState'
-import SectionCard from '../components/ui/SectionCard'
-import { daysUntil } from '../lib/dates'
+import { IconTile, Avatar } from '../components/ui/Avatar'
+import { List, Row } from '../components/ui/List'
+import { InicioSkeleton, ListSkeleton } from '../components/ui/skeletons'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// Resumen de plata del mes.
 export default function Inicio() {
   const ctx = useOutletContext<LayoutCtx | null>()
-  const openAdd = ctx?.openAdd ?? (() => {})
-  const openExpense = ctx?.openExpense ?? (() => {})
-  const nav = useNavigate()
-  const { data, isLoading, isError } = useOverview()
+  const { hidden } = usePrivacy()
+  const overview = useOverview()
   const venc = useVencimientos()
   const accounts = useAccountsWithBalances()
-  const recurring = useRecurring()
+  const recurring = useRecurring(true)
   const cats = useCategories()
   const budgets = useBudgets()
   const splits = useSplitsSummary()
 
-  if (isLoading) return <InicioSkeleton />
-  if (isError || !data) return <EmptyState>No pudimos cargar tus datos. Reintentá.</EmptyState>
+  if (overview.isLoading) return <InicioSkeleton />
+  if (overview.isError || !overview.data) return <ErrorState onRetry={() => overview.refetch()} />
+  const data = overview.data
   const k = data.kpis
   const delta = k.gasto_mes - k.gasto_prev_alt
   const maxCat = Math.max(1, ...data.por_categoria.map((c) => c.total))
-
-  // Credit cards from accounts-with-balances, matched with vencimientos
   const creditCards = accounts.data?.filter((a) => a.type === 'credito') ?? []
-
-  // Aggregate deuda total and enCuotas across all credit cards
-  const totalEnCurso = cicloEnCursoTotal(venc.data, recurring.data)
-  const totalAPagar = aPagarTotal(venc.data)
   const totalEnCuotas = creditCards.reduce((s, card) => s + calcEnCuotas(card.id, recurring.data), 0)
-  const nCuentas = accounts.data?.length ?? 0
-  const nCats = cats.data?.length ?? 0
-  const nRec = recurring.data?.length ?? 0
+  const usd = formatUsdApprox(data.patrimonio_ars, data.blue)
 
   return (
-    <div style={{ padding: '8px 4px 24px' }}>
-      <section style={{ padding: '8px 18px 6px' }}>
-        <Link to="/movimientos?type=gasto" style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-          <div className="cap">Gastado este mes</div>
-          <div className="num-serif" style={{ fontSize: 'clamp(44px, 13vw, 56px)', marginTop: 8 }}><Money value={k.gasto_mes} /></div>
-        </Link>
-        <div style={{ fontSize: 13, color: 'var(--color-sage)', marginTop: 6 }}>{delta >= 0 ? '▲' : '▼'} <Money value={Math.abs(delta)} /> vs mes pasado a esta altura</div>
-        {(data.dia ?? 0) >= 5 && k.proyeccion_fin_mes != null && (
-          <div style={{ fontSize: 13, color: 'var(--color-sage)', marginTop: 4 }}>A este ritmo: ~<Money value={k.proyeccion_fin_mes} /> este mes</div>
-        )}
-        <div style={{ marginTop: 16 }}><TickMark /></div>
-      </section>
-      {/* Acciones del número grande (mismo patrón que el home) */}
-      <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: '16px 18px 4px' }}>
-        <ActionTile icon="ti-plus" label="Cargar gasto" onClick={openExpense} />
-        <ActionTile icon="ti-plus" label="Ingreso" onClick={() => openAdd('ingreso')} />
-        <ActionTile icon="ti-credit-card" label="Pagar tarjeta" onClick={() => nav('/tarjetas')} />
-      </section>
-      {(k.anomalias?.length ?? 0) > 0 && (
-        <div style={{ padding: '4px 18px 0' }}>
-          <Card>
-            <div className="cap" style={{ marginBottom: 8 }}>Gastos inusuales</div>
-            {k.anomalias!.map((a) => (
-              <Link key={a.tx_id} to="/movimientos" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '4px 0', textDecoration: 'none', color: 'inherit' }}>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.description}</span>
-                <span style={{ marginLeft: 8 }}><Money value={a.amount} /></span>
-              </Link>
-            ))}
-          </Card>
+    <Page wide>
+      <section className="y-hero">
+        <p className="pui-muted">Gastado este mes</p>
+        <h1 className="pui-money pui-money--hero"><Link to="/movimientos?type=gasto"><Money value={k.gasto_mes} /></Link></h1>
+        <p className="y-muted">
+          <Icon name={delta >= 0 ? 'ti-arrow-up' : 'ti-arrow-down'} /> <Money value={Math.abs(delta)} /> {delta >= 0 ? 'más' : 'menos'} que el mes pasado a esta altura
+          {(data.dia ?? 0) >= 5 && k.proyeccion_fin_mes != null && <><br />A este ritmo cerrás el mes en <Money value={k.proyeccion_fin_mes} /></>}
+        </p>
+        <div className="pui-quick">
+          <QuickAction primary icon="ti-plus" label="Gasto" onClick={() => ctx?.openExpense()} />
+          <QuickAction icon="ti-arrow-down" label="Ingreso" onClick={() => ctx?.openAdd('ingreso')} />
+          <QuickAction icon="ti-credit-card" label="Pagar tarjeta" to="/tarjetas" />
         </div>
-      )}
-      <section style={{ display: 'flex', gap: 6, padding: '16px 18px 6px' }}>
-        <StatNumber label="Ingresos" to="/movimientos?type=ingreso"><Money value={k.ingreso_mes} /></StatNumber>
-        <StatNumber label="Patrimonio (tuyo)" to="/cuentas"><Money value={data.patrimonio_ars} /></StatNumber>
+      </section>
+
+      <div className="pui-stats">
+        <StatNumber label="Ingresos del mes" to="/movimientos?type=ingreso"><Money value={k.ingreso_mes} /></StatNumber>
+        <StatNumber label="Tu patrimonio" to="/cuentas"><Money value={data.patrimonio_ars} /></StatNumber>
         <StatNumber label="En cuotas" to="/recurrentes"><Money value={totalEnCuotas} /></StatNumber>
-      </section>
-      <div style={{ padding: '12px 18px 0' }}>
-        <Card>
-          <Link to="/tarjetas" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textDecoration: 'none', color: 'inherit' }}>
-            <span style={{ fontSize: 15, fontWeight: 500 }}><i className="ti ti-credit-card" style={{ marginRight: 7 }} aria-hidden />Cuotas y tarjetas</span>
-            <i className="ti ti-chevron-right" style={{ fontSize: 16, color: 'var(--color-sage)' }} aria-hidden />
-          </Link>
-          {/* PRIMARY: resumen a pagar (lo exigible); próximo resumen como proyección rotulada */}
-          <div style={{ marginTop: 14 }}>
-            <div className="cap">Resumen a pagar</div>
-            <div className="num-serif" style={{ fontSize: 32, marginTop: 4 }}><Money value={totalAPagar} /></div>
-            <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 4 }}>Próximo resumen: <Money value={totalEnCurso} /></div>
-            <Link to="/recurrentes" style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 2, display: 'inline-block', textDecoration: 'none' }}>En cuotas (deuda futura): <Money value={totalEnCuotas} /> →</Link>
-          </div>
-          <div style={{ height: 1, background: 'var(--color-mist)', margin: '16px 0' }} />
-          {/* Per-card rows */}
-          {(accounts.isLoading || venc.isLoading) && <span aria-hidden className="nf-skel" style={{ height: 48, display: 'block' }} />}
-          {creditCards.length === 0 && !accounts.isLoading && <EmptyState>Sin tarjetas de crédito.</EmptyState>}
-          {creditCards.map((card) => {
-            const v = venc.data?.find((x) => x.account_id === card.id)
-            const aPagar = aPagarCard(v)
-            const dias = v?.next_closing ? daysUntil(v.next_closing) : null
-            return (
-              <Link
-                key={card.id}
-                to={`/tarjetas/${card.id}`}
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}
-              >
-                <span>
-                  <span style={{ fontSize: 14, fontWeight: 500 }}>{card.name}</span><br />
-                  {v && dias !== null && dias >= 0 && dias <= 5
-                    ? <AlertPill>cierra en {dias} día{dias === 1 ? '' : 's'}</AlertPill>
-                    : v?.next_closing
-                      ? <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>cierra {v.next_closing.slice(8, 10)}/{v.next_closing.slice(5, 7)}</span>
-                      : null}
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="num-serif" style={{ fontSize: 15, fontWeight: 500 }}><Money value={aPagar} /></span>
-                  <i className="ti ti-chevron-right" style={{ fontSize: 16, color: 'var(--color-sage)' }} aria-hidden />
-                </span>
-              </Link>
-            )
-          })}
-        </Card>
       </div>
-      <section style={{ padding: '20px 18px 8px' }}>
-        <div className="cap" style={{ marginBottom: 12 }}>Gastos por categoría</div>
-        {data.por_categoria.length === 0
-          ? <EmptyState>Todavía no cargaste gastos este mes — escribile al bot o tocá +.</EmptyState>
-          : data.por_categoria.slice(0, 6).map((c) => {
-            const catId = cats.data?.find((x) => x.name === c.cat)?.id
-            return <CategoryBar key={c.cat} label={c.cat} total={c.total} max={maxCat} to={catId ? `/movimientos?category_id=${catId}` : '/movimientos'} />
-          })}
-      </section>
-
-      {/* Presupuestos: top 3 por % usado */}
-      {(budgets.data?.length ?? 0) > 0 && (
-        <div style={{ padding: '4px 18px 0' }}>
-          <Card>
-            <Link to="/presupuestos" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textDecoration: 'none', color: 'inherit' }}>
-              <span style={{ fontSize: 15, fontWeight: 500 }}><i className="ti ti-target" style={{ marginRight: 7 }} aria-hidden />Presupuestos</span>
-              <span style={{ fontSize: 12, color: 'var(--color-sage)' }}>Ver todos →</span>
-            </Link>
-            <div style={{ marginTop: 12, display: 'grid', gap: 10 }}>
-              {[...budgets.data!].sort((a, b) => budgetPct(b) - budgetPct(a)).slice(0, 3).map((b) => {
-                const pct = budgetPct(b)
-                return (
-                  <div key={b.id}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                      <span>{b.icon ? `${b.icon} ` : ''}{b.name}</span>
-                      <span style={{ color: 'var(--color-sage)' }}><Money value={b.spent} /> / <Money value={b.amount} /></span>
-                    </div>
-                    <div style={{ height: 7, borderRadius: 5, background: 'var(--color-mist)', overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: budgetColor(pct) }} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {/* Splits de pareja (solo hogares de >1; read-only) */}
-      {splits.isSuccess && splits.data && (
-        <div style={{ padding: '4px 18px 0' }}>
-          <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 14, fontWeight: 500 }}>Con {splits.data.other_name}</span>
-              <span style={{ fontSize: 15, fontWeight: 500, color: splits.data.status === 'you_owe' ? 'var(--color-error)' : splits.data.status === 'they_owe' ? '#3b6d11' : 'var(--color-sage)' }}>
-                {splits.data.status === 'even' ? 'Están a mano 🤝'
-                  : splits.data.status === 'they_owe' ? <>🟢 Te debe <Money value={splits.data.amount} /></>
-                    : <>🔴 Le debés <Money value={splits.data.amount} /></>}
-              </span>
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--color-sage)', marginTop: 4 }}>Gestionalo desde el bot</div>
-          </Card>
-        </div>
-      )}
-
-      {/* Secciones de finanzas como cards clickeables */}
-      <section style={{ padding: '12px 18px 6px' }}>
-        <div className="cap">Secciones</div>
-      </section>
-      <SectionCard to="/movimientos" icon="ti-arrows-left-right" label="Movimientos" summary="Buscar y filtrar tus gastos e ingresos" />
-      <SectionCard to="/tarjetas" icon="ti-credit-card" label="Tarjetas" summary={`${creditCards.length} tarjeta${creditCards.length === 1 ? '' : 's'} de crédito`} />
-      <SectionCard to="/cuentas" icon="ti-wallet" label="Cuentas" summary={`${nCuentas} cuenta${nCuentas === 1 ? '' : 's'}`} />
-      <SectionCard to="/presupuestos" icon="ti-target" label="Presupuestos" summary={`${budgets.data?.length ?? 0} presupuesto${(budgets.data?.length ?? 0) === 1 ? '' : 's'}`} />
-      <SectionCard to="/categorias" icon="ti-tags" label="Categorías" summary={`${nCats} categoría${nCats === 1 ? '' : 's'}`} />
-      <SectionCard to="/recurrentes" icon="ti-repeat" label="Recurrentes" summary={`${nRec} recurrente${nRec === 1 ? '' : 's'}`} />
 
       {(data.unconverted?.length ?? 0) > 0 && (
-        <div style={{ margin: '4px 18px 0', padding: '8px 12px', borderRadius: 10, background: '#fff3cd', color: '#7a5c00', fontSize: 12 }}>
-          {data.unconverted!.map((u) => `${u.currency} ${Math.abs(u.amount).toLocaleString('es-AR')}`).join(' · ')} sin convertir — no hay cotización
-        </div>
+        <Notice tone="warn" icon="ti-alert-circle">
+          {data.unconverted!.map((u) => hidden ? u.currency : `${u.currency} ${Math.abs(u.amount).toLocaleString('es-AR')}`).join(' · ')} sin convertir: no hay cotización.
+        </Notice>
       )}
-      {formatUsdApprox(data.patrimonio_ars, data.blue) && (
-        <div style={{ padding: '0 18px', fontSize: 12, color: 'var(--color-sage)' }}>
-          Patrimonio {formatUsdApprox(data.patrimonio_ars, data.blue)} · blue {formatMoney(data.blue)}
-          {data.blue_at ? ` · ${new Date(data.blue_at * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+
+      <div className="y-cols">
+        <div className="pui-stack">
+          <Section title="Tarjetas" action={<Button variant="ghost" size="sm" to="/tarjetas">Ver todas</Button>}>
+            <Card>
+              <span className="pui-stat__label">Resumen a pagar</span>
+              <span className="pui-money pui-money--lg"><Money value={aPagarTotal(venc.data)} /></span>
+              <p className="y-muted">Próximo resumen: <Money value={cicloEnCursoTotal(venc.data, recurring.data)} /></p>
+              <p className="y-muted"><Link to="/recurrentes">En cuotas (deuda futura): <Money value={totalEnCuotas} /></Link></p>
+            </Card>
+            {(accounts.isLoading || venc.isLoading) ? <ListSkeleton rows={2} />
+              : creditCards.length === 0 ? <EmptyState>Todavía no cargaste tarjetas de crédito.</EmptyState>
+                : (
+                  <List>
+                    {creditCards.map((card) => {
+                      const v = venc.data?.find((x) => x.account_id === card.id)
+                      const dias = v?.next_closing ? daysUntil(v.next_closing) : null
+                      const soon = dias !== null && dias >= 0 && dias <= 5
+                      return (
+                        <Row key={card.id} to={`/tarjetas/${card.id}`} leading={<IconTile icon="ti-credit-card" />} title={card.name} chevron
+                          sub={soon ? <Badge tone="warn">{dias === 0 ? 'Cierra hoy' : `Cierra en ${plural(dias, 'día')}`}</Badge> : v?.next_closing ? `Cierra ${fmtDayMonth(v.next_closing)}` : 'Sin fecha de cierre'}
+                          value={<Money value={aPagarCard(v)} />} />
+                      )
+                    })}
+                  </List>
+                )}
+          </Section>
+
+          {(k.anomalias?.length ?? 0) > 0 && (
+            <Section title="Gastos fuera de lo común">
+              <List>
+                {k.anomalias!.map((a) => <Row key={a.tx_id} to="/movimientos" leading={<IconTile icon="ti-alert-circle" tone="warn" />} title={a.description} value={<Money value={a.amount} />} chevron />)}
+              </List>
+            </Section>
+          )}
+
+          {splits.isSuccess && splits.data && (
+            <Section title={`Cuentas con ${splits.data.other_name}`}>
+              <List>
+                <Row leading={<Avatar name={splits.data.other_name} />}
+                  title={splits.data.status === 'even' ? 'Están a mano' : splits.data.status === 'they_owe' ? 'Te debe' : 'Le debés'}
+                  sub="Se arregla escribiéndole al bot"
+                  value={splits.data.status !== 'even' && <span className={splits.data.status === 'they_owe' ? 'is-positive' : 'is-negative'}><Money value={splits.data.amount} /></span>} />
+              </List>
+            </Section>
+          )}
         </div>
+
+        <div className="pui-stack">
+          <Section title="En qué se fue" action={<Button variant="ghost" size="sm" to="/tendencias">Tendencias</Button>}>
+            {data.por_categoria.length === 0
+              ? <EmptyState icon="ti-receipt" title="Todavía no hay gastos este mes">Cargá uno acá o mandáselo al bot.</EmptyState>
+              : (
+                <div className="y-catbars">
+                  {data.por_categoria.slice(0, 6).map((c) => {
+                    const catId = cats.data?.find((x) => x.name === c.cat)?.id
+                    return <CategoryBar key={c.cat} label={c.cat} total={c.total} max={maxCat} to={catId ? `/movimientos?category_id=${catId}` : '/movimientos'} />
+                  })}
+                </div>
+              )}
+          </Section>
+
+          {(budgets.data?.length ?? 0) > 0 && (
+            <Section title="Presupuestos" action={<Button variant="ghost" size="sm" to="/presupuestos">Ver todos</Button>}>
+              <div className="y-catbars">
+                {[...budgets.data!].sort((a, b) => budgetPct(b) - budgetPct(a)).slice(0, 3).map((b) => {
+                  const pct = budgetPct(b)
+                  return (
+                    <Link key={b.id} to="/presupuestos" className="y-catbar">
+                      <span className="y-catbar__line"><span>{b.icon ? `${b.icon} ` : ''}{b.name}</span><span className="pui-num"><Money value={b.spent} /> <span className="y-muted">de <Money value={b.amount} /></span></span></span>
+                      <Progress value={pct} tone={budgetTone(pct)} label={`Uso del presupuesto de ${b.name}`} />
+                    </Link>
+                  )
+                })}
+              </div>
+            </Section>
+          )}
+        </div>
+      </div>
+
+      <Section title="Todo lo demás">
+        <div className="y-linkgrid">
+          {[
+            { to: '/cuentas', icon: 'ti-building-bank', label: 'Cuentas', sub: plural(accounts.data?.length ?? 0, 'cuenta') },
+            { to: '/recurrentes', icon: 'ti-repeat', label: 'Recurrentes', sub: plural(recurring.data?.length ?? 0, 'recurrente') },
+            { to: '/metas', icon: 'ti-flag', label: 'Metas', sub: 'Lo que están juntando' },
+            { to: '/resumenes', icon: 'ti-file-text', label: 'Resúmenes', sub: 'Meses cerrados' },
+            { to: '/categorias', icon: 'ti-tags', label: 'Categorías', sub: plural(cats.data?.length ?? 0, 'categoría') },
+          ].map((s) => (
+            <Link key={s.to} to={s.to} className="pui-card y-linkcard"><IconTile icon={s.icon} /><span><strong>{s.label}</strong><span className="pui-row__sub">{s.sub}</span></span></Link>
+          ))}
+        </div>
+      </Section>
+
+      {usd && !hidden && (
+        <p className="y-footnote">Tu patrimonio son {usd} · dólar blue {formatMoney(data.blue)}{data.blue_at ? `, ${fmtTime(new Date(data.blue_at * 1000))}` : ''}</p>
       )}
-    </div>
+    </Page>
   )
-}
-
-// Acción del número grande: tile verde tenue (idéntico lenguaje al home).
-function ActionTile({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} style={actionTile}>
-      <i className={`ti ${icon}`} style={{ fontSize: 20, color: 'var(--color-voltage-ink, #1f7a2e)' }} aria-hidden />
-      <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-voltage-ink, #1f7a2e)', textAlign: 'center' }}>{label}</span>
-    </button>
-  )
-}
-
-const actionTile: CSSProperties = {
-  background: 'rgba(43,238,75,0.12)', border: 'none', borderRadius: 13, padding: '11px 6px',
-  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, cursor: 'pointer', font: 'inherit',
 }

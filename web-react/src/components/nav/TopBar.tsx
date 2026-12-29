@@ -1,27 +1,43 @@
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import ScopeToggle from './ScopeToggle'
 import { usePrivacy } from '../../lib/privacy'
+import IconButton from '../ui/IconButton'
+import Icon from '../ui/Icon'
+import Logo from './Logo'
 
-export default function TopBar() {
-  const navigate = useNavigate()
+function EyeButton() {
   const { hidden, toggle } = usePrivacy()
+  return <IconButton icon={hidden ? 'ti-eye-off' : 'ti-eye'} label={hidden ? 'Mostrar montos' : 'Ocultar montos'} onClick={toggle} />
+}
+
+// Celular y tablet: barra fija arriba.
+export function MobileTopBar() {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const fn = () => setScrolled(window.scrollY > 4)
+    window.addEventListener('scroll', fn, { passive: true })
+    return () => window.removeEventListener('scroll', fn)
+  }, [])
   return (
-    <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 22px' }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span aria-hidden style={{ color: 'var(--color-voltage)', fontWeight: 600, fontSize: 18, letterSpacing: -2 }}>❘❘</span>
-        <span aria-label="Yumi" style={{ fontSize: 17, fontWeight: 600, letterSpacing: '-0.01em' }}>
-          <span style={{ color: 'var(--color-obsidian-ink)' }}>Yu</span><span style={{ color: 'var(--color-voltage)' }}>mi</span>
-        </span>
-      </span>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <header className="pui-topbar" data-scrolled={scrolled}>
+      <Link to="/" className="pui-brand" aria-label="Yumi, ir al inicio"><Logo /></Link>
+      <div className="pui-topbar__end">
         <ScopeToggle />
-        <button onClick={toggle} aria-label={hidden ? 'Mostrar montos' : 'Ocultar montos'} aria-pressed={hidden} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-          <i className={`ti ${hidden ? 'ti-eye-off' : 'ti-eye'}`} style={{ fontSize: 20, color: 'var(--color-obsidian-ink)' }} aria-hidden />
-        </button>
-        <button onClick={() => navigate('/buscar')} aria-label="Buscar" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-          <i className="ti ti-search" style={{ fontSize: 20, color: 'var(--color-obsidian-ink)' }} aria-hidden />
-        </button>
-      </span>
+        <EyeButton />
+        <Link to="/buscar" aria-label="Buscar" title="Buscar" className="pui-iconbtn"><Icon name="ti-search" /></Link>
+      </div>
     </header>
+  )
+}
+
+// Escritorio: buscar, de quién son los datos y ocultar montos, arriba del contenido.
+export function DesktopTools() {
+  return (
+    <div className="y-tools">
+      <Link to="/buscar" className="y-tools__search"><Icon name="ti-search" />Buscar en todo</Link>
+      <ScopeToggle />
+      <EyeButton />
+    </div>
   )
 }

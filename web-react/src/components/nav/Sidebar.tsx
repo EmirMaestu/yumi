@@ -1,44 +1,44 @@
-import { NavLink } from 'react-router-dom'
-import { SIDEBAR_GROUPS } from './navItems'
+import { Link, NavLink } from 'react-router-dom'
+import { SIDEBAR_GROUPS, SIDEBAR_TOP, type NavItem } from './navItems'
 import { useMe } from '../../hooks/useMe'
+import Button from '../ui/Button'
+import Icon from '../ui/Icon'
+import { Avatar } from '../ui/Avatar'
+import Logo from './Logo'
 
 export default function Sidebar({ onAdd }: { onAdd: () => void }) {
   const { data: me } = useMe()
+  const partner = me?.others?.[0]?.name
   return (
-    <aside style={{ width: 220, borderRight: '1px solid var(--color-mist)', padding: 24, display: 'grid', gap: 6, alignContent: 'start' }}>
-      <button onClick={onAdd} style={{
-        background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none', borderRadius: 10,
-        padding: '12px 16px', fontWeight: 500, marginBottom: 16, cursor: 'pointer',
-      }}>+ Agregar</button>
-      {SIDEBAR_GROUPS.map((group, gi) => (
-        <div key={gi} style={{ marginBottom: 8 }}>
-          {group.title && (
-            <div className="cap" style={{ padding: '4px 0 6px', fontSize: 10, letterSpacing: '0.08em', color: 'var(--color-sage)' }}>
-              {group.title}
-            </div>
-          )}
-          {group.items.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === '/'} style={({ isActive }) => ({
-              color: isActive ? 'var(--color-obsidian-ink)' : 'var(--color-sage)',
-              textDecoration: 'none', fontSize: 15, padding: '8px 0', fontWeight: isActive ? 500 : 400,
-              display: 'block',
-            })}>
-              <i className={`ti ${i.icon}`} style={{ marginRight: 8 }} aria-hidden />{i.label}
-            </NavLink>
-          ))}
-          {gi < SIDEBAR_GROUPS.length - 1 && (
-            <div style={{ height: 1, background: 'var(--color-mist)', margin: '8px 0' }} />
-          )}
-        </div>
-      ))}
-      {me?.is_admin && (
-        <NavLink to="/admin" style={({ isActive }) => ({
-          color: isActive ? 'var(--color-obsidian-ink)' : 'var(--color-sage)',
-          textDecoration: 'none', fontSize: 15, padding: '8px 0', fontWeight: isActive ? 500 : 400, display: 'block',
-        })}>
-          <i className="ti ti-shield-lock" style={{ marginRight: 8 }} aria-hidden />Admin
+    <aside className="pui-side">
+      <Link to="/" className="pui-brand" aria-label="Yumi, ir al inicio"><Logo /></Link>
+      <div className="y-side__add"><Button variant="primary" icon="ti-plus" block onClick={onAdd}>Agregar</Button></div>
+      <nav className="pui-side__scroll" aria-label="Navegación principal">
+        <Items items={SIDEBAR_TOP} label="Principal" />
+        {SIDEBAR_GROUPS.map((g) => <Group key={g.title} title={g.title} items={g.items} />)}
+        {me?.is_admin && <Group title="Administración" items={[{ to: '/admin', label: 'Panel', icon: 'ti-shield-lock' }]} />}
+      </nav>
+      <div className="pui-side__foot">
+        <NavLink to="/yo" className="pui-account">
+          <Avatar name={me?.name} />
+          <span className="pui-account__body"><span className="pui-account__name">{me?.name ?? 'Tu cuenta'}</span><span className="pui-account__sub">{partner ? `Con ${partner}` : 'Perfil y ajustes'}</span></span>
+          <Icon name="ti-chevron-right" />
         </NavLink>
-      )}
+      </div>
     </aside>
+  )
+}
+
+function Group({ title, items }: { title: string; items: NavItem[] }) {
+  return <><h2 className="pui-nav__label">{title}</h2><Items items={items} label={title} /></>
+}
+
+function Items({ items, label }: { items: NavItem[]; label: string }) {
+  return (
+    <ul className="pui-nav" aria-label={label}>
+      {items.map((i) => (
+        <li key={i.to}><NavLink to={i.to} end={i.to === '/'} className="pui-navitem"><Icon name={i.icon} /><span className="pui-navitem__label">{i.label}</span></NavLink></li>
+      ))}
+    </ul>
   )
 }

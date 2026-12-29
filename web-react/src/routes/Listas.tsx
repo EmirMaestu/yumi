@@ -1,299 +1,133 @@
 import { useState } from 'react'
 import { useListas, useListaTemplates, useListasMutations } from '../hooks/useListas'
 import { type Lista } from '../lib/types'
-import Card from '../components/ui/Card'
-import Modal from '../components/ui/Modal'
+import { Page, PageHeader } from '../components/ui/Page'
+import { List, Row } from '../components/ui/List'
+import { IconTile } from '../components/ui/Avatar'
+import Button from '../components/ui/Button'
+import IconButton from '../components/ui/IconButton'
+import Check from '../components/ui/Check'
+import ActionMenu from '../components/ui/ActionMenu'
 import Sheet from '../components/ui/Sheet'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import EmptyState from '../components/ui/EmptyState'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
 import ShareSheet from '../components/ui/ShareSheet'
 import ShareBadge from '../components/ui/ShareBadge'
+import Field from '../components/form/Field'
+import TextInput from '../components/form/TextInput'
+import PrimaryButton from '../components/form/PrimaryButton'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
 
-function NuevaListaModal({
-  open,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean
-  onClose: () => void
-  onSubmit: (name: string) => void
-}) {
+function NuevaListaForm({ onSubmit }: { onSubmit: (name: string) => void }) {
   const [name, setName] = useState('')
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-    onSubmit(name.trim())
-    setName('')
-  }
-
+  const [error, setError] = useState('')
   return (
-    <Modal open={open} onClose={() => { onClose(); setName('') }} title="Nueva lista">
-      <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
-        <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nombre de la lista…"
-          style={{ ...inputStyle, border: '1.6px solid var(--color-obsidian-ink)', fontWeight: 500 }}
-        />
-        <button type="submit" disabled={!name.trim()} style={solidCta}>Crear</button>
-      </form>
-    </Modal>
-  )
-}
-
-function InlineAdd({ onAdd }: { onAdd: (text: string) => void }) {
-  const [text, setText] = useState('')
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!text.trim()) return
-    onAdd(text.trim())
-    setText('')
-  }
-  return (
-    <form onSubmit={submit} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1.6px solid var(--color-obsidian-ink)', borderRadius: 14, padding: '11px 14px', marginBottom: 14 }}>
-      <button type="submit" aria-label="Agregar ítem" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--color-obsidian-ink)', display: 'flex' }}>
-        <i className="ti ti-plus" style={{ fontSize: 18 }} aria-hidden />
-      </button>
-      <input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="Agregar ítem…"
-        style={{ flex: 1, border: 'none', background: 'transparent', fontSize: 13.5, color: 'var(--color-obsidian-ink)', outline: 'none', padding: 0, minWidth: 0 }}
-      />
-      <i className="ti ti-microphone" style={{ fontSize: 17, color: 'var(--color-sage)', flexShrink: 0 }} aria-hidden />
+    <form className="pui-form" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSubmit(name.trim()); else setError('Ponele un nombre') }}>
+      <Field label="Nombre" error={error}><TextInput value={name} placeholder="Súper" onChange={(e) => { setName(e.target.value); setError('') }} /></Field>
+      <PrimaryButton type="submit">Crear lista</PrimaryButton>
     </form>
   )
 }
 
-function ListaCard({
-  lista,
-  onAddItem,
-  onToggleItem,
-  onDeleteItem,
-  onClearDone,
-  onBuyAll,
-  onDeleteLista,
-  onShare,
-}: {
-  lista: Lista
-  onAddItem: (listaId: number, text: string) => void
-  onToggleItem: (iid: number) => void
-  onDeleteItem: (iid: number) => void
-  onClearDone: (listaId: number) => void
-  onBuyAll: (listaId: number) => void
-  onDeleteLista: (lista: Lista) => void
-  onShare: (lista: Lista) => void
-}) {
-  const doneCount = lista.items.filter((i) => i.done === 1).length
-  const isOwner = lista.is_owner !== 0
-
+function InlineAdd({ listName, onAdd }: { listName: string; onAdd: (text: string) => void }) {
+  const [text, setText] = useState('')
   return (
-    <Card style={{ padding: 15, marginBottom: 14 }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 13 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            {lista.icon && <span style={{ fontSize: 20 }}>{lista.icon}</span>}
-            <span style={{ fontFamily: 'var(--font-serif)', fontWeight: 600, fontSize: 22, color: 'var(--color-obsidian-ink)' }}>{lista.name}</span>
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>{lista.total} ítem{lista.total === 1 ? '' : 's'} · {doneCount} tildado{doneCount === 1 ? '' : 's'}</span>
+    <form className="pui-group y-inlineadd" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText('') } }}>
+      <input className="pui-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Agregar algo" aria-label={`Agregar a ${listName}`} enterKeyHint="done" />
+      <IconButton type="submit" icon="ti-plus" label="Agregar" disabled={!text.trim()} className="pui-iconbtn--sm" />
+    </form>
+  )
+}
+
+function ListaCard({ lista, m, onDelete, onShare }: { lista: Lista; m: ReturnType<typeof useListasMutations>; onDelete: () => void; onShare: () => void }) {
+  const isOwner = lista.is_owner !== 0
+  // Lo que falta arriba, lo tildado abajo.
+  const items = [...lista.items].sort((a, b) => a.done - b.done)
+  const doneCount = lista.items.filter((i) => i.done === 1).length
+  return (
+    <section className="pui-card y-lista" aria-label={lista.name}>
+      <div className="y-note__head">
+        {lista.icon && <IconTile emoji={lista.icon} />}
+        <div className="y-lista__title">
+          <h2 className="pui-title pui-title--sm">{lista.name}</h2>
+          <div className="pui-row__sub">
+            {lista.total === 0 ? 'Vacía' : lista.pend === 0 ? 'Todo listo' : `Falta${lista.pend === 1 ? '' : 'n'} ${lista.pend} de ${lista.total}`}
             {isOwner && <ShareBadge shared={lista.shared} count={lista.share_count} />}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 4 }}>
-          {isOwner && (
-            <button onClick={() => onShare(lista)} title="Compartir lista" style={iconBtn}><i className="ti ti-users" aria-hidden /></button>
-          )}
-          {isOwner && (
-            <button onClick={() => onDeleteLista(lista)} title="Eliminar lista" style={{ ...iconBtn, color: 'var(--color-error)' }}><i className="ti ti-trash" aria-hidden /></button>
-          )}
-        </div>
+        <ActionMenu label={lista.name} actions={[
+          lista.pend > 0 && { icon: 'ti-checks', label: 'Tildar todo', onSelect: () => m.buyAll.mutate(lista.id) },
+          doneCount > 0 && { icon: 'ti-eraser', label: 'Sacar lo tildado', onSelect: () => m.clearDone.mutate(lista.id) },
+          isOwner && { icon: 'ti-users', label: 'Compartir', onSelect: onShare },
+          isOwner && { icon: 'ti-trash', label: 'Borrar lista', danger: true, onSelect: onDelete },
+        ]} />
       </div>
-
-      {/* Agregar ítem (fijo arriba) */}
-      <InlineAdd onAdd={(t) => onAddItem(lista.id, t)} />
-
-      {/* Ítems */}
-      {lista.items.length === 0 ? (
-        <div style={{ fontSize: 13, color: 'var(--color-sage)', fontStyle: 'italic', padding: '4px 0' }}>Lista vacía — agregá un ítem</div>
-      ) : (
-        <div>
-          {lista.items.map((item, idx) => (
-            <div
-              key={item.id}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 11, padding: '11px 0',
-                borderBottom: idx < lista.items.length - 1 ? '1px solid var(--color-mist)' : 'none',
-                opacity: item.done === 1 ? 0.5 : 1,
-              }}
-            >
-              <button
-                onClick={() => onToggleItem(item.id)}
-                aria-label={item.done === 1 ? 'Desmarcar' : 'Marcar como comprado'}
-                style={{
-                  width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
-                  border: `1.6px solid ${item.done === 1 ? 'var(--color-voltage)' : 'var(--color-mist)'}`,
-                  background: item.done === 1 ? 'var(--color-voltage)' : 'transparent',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                }}
-              >
-                {item.done === 1 && <i className="ti ti-check" style={{ fontSize: 11, color: 'var(--voltage-on-dark)' }} aria-hidden />}
-              </button>
-              <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500, textDecoration: item.done === 1 ? 'line-through' : 'none', color: 'var(--color-obsidian-ink)' }}>
-                {item.qty != null && <span style={{ fontWeight: 600 }}>{item.qty.toLocaleString('es-AR')}{item.unit ? ` ${item.unit}` : ''} </span>}
-                {item.text}
-              </span>
-              <button onClick={() => onDeleteItem(item.id)} aria-label={`Borrar ${item.text}`} style={{ ...iconBtn, color: 'var(--color-mist)' }}>
-                <i className="ti ti-x" aria-hidden />
-              </button>
-            </div>
+      <InlineAdd listName={lista.name} onAdd={(text) => m.addItem.mutate({ listaId: lista.id, text })} />
+      {items.length > 0 && (
+        <ul className="pui-list y-items">
+          {items.map((it) => (
+            <li key={it.id} className={`y-item${it.done === 1 ? ' is-done' : ''}`}>
+              <Check checked={it.done === 1} label={it.done === 1 ? `Destildar ${it.text}` : `Tildar ${it.text}`} onToggle={() => m.toggleItem.mutate(it.id)} />
+              <span className="y-item__text">{it.text}</span>
+              {it.qty != null && <span className="pui-num pui-subtle">{it.qty.toLocaleString('es-AR')}{it.unit ? ` ${it.unit}` : ''}</span>}
+              <IconButton icon="ti-x" label={`Sacar ${it.text}`} className="pui-iconbtn--sm" onClick={() => m.deleteItem.mutate(it.id)} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      {/* Acciones */}
-      {(doneCount > 0 || lista.pend > 0) && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-          {doneCount > 0 && <button onClick={() => onClearDone(lista.id)} style={ghostChip}>Vaciar tildados</button>}
-          {lista.pend > 0 && <button onClick={() => onBuyAll(lista.id)} style={ghostChip}>Comprar todo</button>}
-        </div>
-      )}
-    </Card>
+    </section>
   )
 }
 
 export default function Listas() {
-  const { data, isLoading } = useListas()
+  const { data, isLoading, isError, refetch } = useListas()
   const templates = useListaTemplates()
-  const { createLista, deleteLista, addItem, toggleItem, deleteItem, clearDone, buyAll, useTemplate } =
-    useListasMutations()
-
-  const [newListaOpen, setNewListaOpen] = useState(false)
-  const [deleteConfirm, setDeleteConfirm] = useState<Lista | null>(null)
+  const m = useListasMutations()
+  const [newOpen, setNewOpen] = useState(false)
   const [templateOpen, setTemplateOpen] = useState(false)
+  const [deleteLista, setDeleteLista] = useState<Lista | null>(null)
   const [shareLista, setShareLista] = useState<Lista | null>(null)
 
   if (isLoading) return <MovimientosSkeleton />
-
+  if (isError) return <ErrorState onRetry={() => refetch()} />
   const listas = data ?? []
-  const templateList = templates.data ?? []
+  const plantillas = templates.data ?? []
+  const pend = listas.reduce((n, l) => n + l.pend, 0)
 
   return (
-    <div style={{ padding: '10px 18px 24px' }}>
-      {/* Título */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 16 }}>
-        <div>
-          <div style={pageTitle}>Listas</div>
-          <div style={pageSub}>{listas.length} lista{listas.length === 1 ? '' : 's'}</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {templateList.length > 0 && (
-            <button onClick={() => setTemplateOpen(true)} style={softChip}>Plantillas</button>
-          )}
-          <button onClick={() => setNewListaOpen(true)} style={solidPill}><i className="ti ti-plus" aria-hidden /> Nueva</button>
-        </div>
+    <Page wide>
+      <PageHeader title="Listas" subtitle={listas.length > 0 && (pend === 0 ? 'Todo tildado' : `${pend} cosa${pend === 1 ? '' : 's'} por tildar`)}
+        actions={<>
+          {plantillas.length > 0 && <Button variant="ghost" onClick={() => setTemplateOpen(true)}>Plantillas</Button>}
+          {listas.length > 0 && <Button icon="ti-plus" onClick={() => setNewOpen(true)}>Nueva</Button>}
+        </>} />
+
+      {listas.length === 0 && (
+        <EmptyState icon="ti-shopping-cart" title="Sin listas todavía" action={<Button variant="primary" onClick={() => setNewOpen(true)}>Crear lista</Button>}>
+          El súper, la farmacia, el viaje. Compartila y la completan entre todos.
+        </EmptyState>
+      )}
+
+      <div className="y-listas">
+        {listas.map((l) => <ListaCard key={l.id} lista={l} m={m} onDelete={() => setDeleteLista(l)} onShare={() => setShareLista(l)} />)}
       </div>
 
-      {listas.length === 0 && <EmptyState>Sin listas aún. ¡Creá una!</EmptyState>}
-
-      {listas.map((lista) => (
-        <ListaCard
-          key={lista.id}
-          lista={lista}
-          onAddItem={(id, text) => addItem.mutate({ listaId: id, text })}
-          onToggleItem={(iid) => toggleItem.mutate(iid)}
-          onDeleteItem={(iid) => deleteItem.mutate(iid)}
-          onClearDone={(id) => clearDone.mutate(id)}
-          onBuyAll={(id) => buyAll.mutate(id)}
-          onDeleteLista={(l) => setDeleteConfirm(l)}
-          onShare={(l) => setShareLista(l)}
-        />
-      ))}
-
-      {/* Share sheet */}
       <ShareSheet open={shareLista !== null} onClose={() => setShareLista(null)} entity="lists" id={shareLista?.id ?? null} />
-
-      {/* Nueva lista modal */}
-      <NuevaListaModal
-        open={newListaOpen}
-        onClose={() => setNewListaOpen(false)}
-        onSubmit={(name) => { createLista.mutate(name); setNewListaOpen(false) }}
-      />
-
-      {/* Delete lista confirm */}
-      <ConfirmDialog
-        open={deleteConfirm !== null}
-        onOpenChange={(o) => { if (!o) setDeleteConfirm(null) }}
-        title="¿Eliminar esta lista?"
-        description={deleteConfirm ? `Se eliminará "${deleteConfirm.name}" y todos sus ítems.` : ''}
-        onConfirm={() => { if (deleteConfirm) deleteLista.mutate(deleteConfirm.id); setDeleteConfirm(null) }}
-      />
-
-      {/* Plantillas drawer */}
-      {templateList.length > 0 && (
-        <Sheet open={templateOpen} onClose={() => setTemplateOpen(false)} title="Plantillas">
-          <div style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--color-sage)', marginBottom: 14 }}>
-            Sumá un set de ítems de una vez. No borra lo que ya tenés.
-          </div>
-          <div style={{ display: 'grid', gap: 9 }}>
-            {templateList.map((t) => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 12, border: '1px solid var(--color-mist)', borderRadius: 13, padding: '13px 14px' }}>
-                {t.icon && <span style={{ fontSize: 18 }}>{t.icon}</span>}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-obsidian-ink)' }}>{t.name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--color-sage)', marginTop: 2 }}>{t.total} ítems</div>
-                </div>
-                <button
-                  onClick={() => { useTemplate.mutate({ name: t.name }); setTemplateOpen(false) }}
-                  style={solidChipSm}
-                >
-                  Sumar
-                </button>
-              </div>
-            ))}
-          </div>
-        </Sheet>
-      )}
-    </div>
+      <Sheet open={newOpen} onClose={() => setNewOpen(false)} title="Nueva lista">
+        {newOpen && <NuevaListaForm onSubmit={(name) => { m.createLista.mutate(name); setNewOpen(false) }} />}
+      </Sheet>
+      <Sheet open={templateOpen} onClose={() => setTemplateOpen(false)} title="Plantillas">
+        <p className="pui-text pui-muted">Sumás varias cosas de una vez. No borra lo que ya tenés.</p>
+        <List>
+          {plantillas.map((t) => (
+            <Row key={t.id} leading={<IconTile emoji={t.icon} icon="ti-list" />} title={t.name} sub={`${t.total} cosa${t.total === 1 ? '' : 's'}`}
+              trailing={<Button size="sm" onClick={() => { m.useTemplate.mutate({ name: t.name }); setTemplateOpen(false) }}>Sumar</Button>} />
+          ))}
+        </List>
+      </Sheet>
+      <ConfirmDialog open={deleteLista !== null} onOpenChange={(o) => { if (!o) setDeleteLista(null) }}
+        title={`¿Borrar ${deleteLista?.name ?? 'la lista'}?`} description="Se borra con todo lo que tiene adentro."
+        onConfirm={() => { if (deleteLista) m.deleteLista.mutate(deleteLista.id); setDeleteLista(null) }} />
+    </Page>
   )
-}
-
-const pageTitle: React.CSSProperties = { fontFamily: 'var(--font-serif)', fontWeight: 600, fontSize: 30, lineHeight: 1.05, color: 'var(--color-obsidian-ink)' }
-const pageSub: React.CSSProperties = { fontSize: 12.5, color: 'var(--color-sage)', marginTop: 3 }
-const inputStyle: React.CSSProperties = {
-  border: '1px solid var(--color-mist)',
-  borderRadius: 10,
-  padding: '10px 12px',
-  fontSize: 14,
-  background: 'var(--color-linen)',
-  width: '100%',
-  boxSizing: 'border-box',
-}
-const solidCta: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 12, padding: '14px', fontWeight: 600, fontSize: 14, cursor: 'pointer',
-}
-const solidPill: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 5,
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 9999, padding: '9px 15px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
-}
-const softChip: React.CSSProperties = {
-  background: 'rgba(43,238,75,0.14)', color: 'var(--color-obsidian-ink)', border: 'none',
-  borderRadius: 9999, padding: '9px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-}
-const solidChipSm: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 9999, padding: '7px 14px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', flexShrink: 0,
-}
-const ghostChip: React.CSSProperties = {
-  background: 'transparent', color: 'var(--color-sage)', border: '1px solid var(--color-mist)',
-  borderRadius: 9999, padding: '7px 12px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer',
-}
-const iconBtn: React.CSSProperties = {
-  background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-sage)', fontSize: 16, padding: 3, display: 'flex', alignItems: 'center',
 }

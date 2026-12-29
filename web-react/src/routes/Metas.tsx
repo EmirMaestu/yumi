@@ -1,136 +1,129 @@
 import { useState } from 'react'
 import { useSavingsGoals, useSavingsGoalMutations, type SavingsGoal } from '../hooks/useSavingsGoals'
 import { parseAmount } from '../lib/parseAmount'
-import { formatMoney } from '../lib/format'
-import { Money } from '../lib/privacy'
+import { fmtFullDate } from '../lib/dates'
+import { Money, useMoney } from '../lib/privacy'
+import { Page, PageHeader } from '../components/ui/Page'
 import Card from '../components/ui/Card'
-import BackButton from '../components/ui/BackButton'
-import EmptyState from '../components/ui/EmptyState'
-import Modal from '../components/ui/Modal'
+import Button from '../components/ui/Button'
+import Progress from '../components/ui/Progress'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
+import Sheet from '../components/ui/Sheet'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import CardActions from '../components/ui/CardActions'
+import ActionMenu from '../components/ui/ActionMenu'
 import Select from '../components/ui/Select'
+import Field from '../components/form/Field'
+import TextInput from '../components/form/TextInput'
+import PrimaryButton from '../components/form/PrimaryButton'
 import { MovimientosSkeleton } from '../components/ui/skeletons'
 import { CURRENCY_OPTS, type Currency } from '../lib/currencies'
 
-const CUR_OPTS = CURRENCY_OPTS
+interface GoalBody { name: string; target_amount: number; currency: string; deadline?: string | null }
 
-function GoalModal({ open, onClose, onSubmit }: { open: boolean; onClose: () => void; onSubmit: (b: { name: string; target_amount: number; currency: string; deadline?: string | null }) => void }) {
-  const [name, setName] = useState('')
-  const [target, setTarget] = useState('')
-  const [currency, setCurrency] = useState('USD')
-  const [deadline, setDeadline] = useState('')
-  const [error, setError] = useState('')
-  function submit() {
-    if (!name.trim()) { setError('Poné un nombre'); return }
+function GoalForm({ initial, onSubmit }: { initial?: SavingsGoal | null; onSubmit: (b: GoalBody) => void }) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [target, setTarget] = useState(initial ? String(initial.target_amount).replace('.', ',') : '')
+  const [currency, setCurrency] = useState(initial?.currency ?? 'ARS')
+  const [deadline, setDeadline] = useState(initial?.deadline?.slice(0, 10) ?? '')
+  const [errors, setErrors] = useState<{ name?: string; target?: string }>({})
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
     const t = parseAmount(target)
-    if (isNaN(t) || t <= 0) { setError('Objetivo inválido'); return }
-    onSubmit({ name: name.trim(), target_amount: t, currency, deadline: deadline || null })
+    const errs = { name: name.trim() ? undefined : 'Ponele un nombre', target: t > 0 ? undefined : 'Poné un monto válido' }
+    setErrors(errs)
+    if (!errs.name && !errs.target) onSubmit({ name: name.trim(), target_amount: t, currency, deadline: deadline || null })
   }
   return (
-    <Modal open={open} onClose={onClose} title="Nueva meta">
-      <div style={{ display: 'grid', gap: 12 }}>
-        <input value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Nombre (ej. Viaje)" style={inputStyle} />
-        <label style={labelStyle}>Objetivo
-          <input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setError('') }} placeholder="0" style={inputStyle} />
-        </label>
-        <Select value={currency} onValueChange={setCurrency} options={CUR_OPTS} ariaLabel="Moneda" style={{ width: '100%' }} />
-        <label style={labelStyle}>Fecha límite (opcional)
-          <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={inputStyle} />
-        </label>
-        {error && <span style={{ fontSize: 12, color: 'var(--color-error)' }}>{error}</span>}
-        <button onClick={submit} style={ctaBtn}>Guardar</button>
+    <form onSubmit={submit} className="pui-form" noValidate>
+      <Field label="Para qué están juntando" error={errors.name}><TextInput value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })) }} placeholder="Viaje a Bariloche" /></Field>
+      <Field label="Cuánto" error={errors.target}><TextInput big inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setErrors((x) => ({ ...x, target: undefined })) }} placeholder="0" /></Field>
+      <div className="y-form__pair">
+        <Field label="Moneda"><Select value={currency} onValueChange={setCurrency} options={CURRENCY_OPTS} ariaLabel="Moneda" /></Field>
+        <Field label="Para cuándo" optional><TextInput type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
       </div>
-    </Modal>
+      <PrimaryButton type="submit">{initial ? 'Guardar cambios' : 'Crear meta'}</PrimaryButton>
+    </form>
   )
 }
 
-function AportarModal({ goal, onClose, onSubmit }: { goal: SavingsGoal | null; onClose: () => void; onSubmit: (id: number, current: number) => void }) {
+function ContributeForm({ goal, onSubmit }: { goal: SavingsGoal; onSubmit: (amount: number) => void }) {
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
-  if (!goal) return null
-  function submit() {
+  const money = useMoney()
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
     const a = parseAmount(amount)
-    if (isNaN(a) || a <= 0) { setError('Monto inválido'); return }
-    onSubmit(goal!.id, goal!.current_amount + a)
+    if (!(a > 0)) { setError('Poné un monto válido'); return }
+    onSubmit(a)
   }
   return (
-    <Modal open={goal !== null} onClose={onClose} title={`Aportar a ${goal.name}`}>
-      <div style={{ display: 'grid', gap: 12 }}>
-        <label style={labelStyle}>Monto a aportar
-          <input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} placeholder="0" style={inputStyle} />
-        </label>
-        {error && <span style={{ fontSize: 12, color: 'var(--color-error)' }}>{error}</span>}
-        <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>El aporte es un registro, no mueve plata de tus cuentas.</span>
-        <button onClick={submit} style={ctaBtn}>Aportar</button>
-      </div>
-    </Modal>
+    <form onSubmit={submit} className="pui-form" noValidate>
+      <Field label={`Monto en ${goal.currency}`} error={error} hint={`Llevan ${money(goal.current_amount, goal.currency as Currency)}. Es un registro: no mueve plata de tus cuentas.`}>
+        <TextInput big inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} placeholder="0" />
+      </Field>
+      <PrimaryButton type="submit">Sumar a la meta</PrimaryButton>
+    </form>
   )
 }
 
 export default function Metas() {
-  const { data, isLoading } = useSavingsGoals()
+  const { data, isLoading, isError, refetch } = useSavingsGoals()
   const { create, update, remove } = useSavingsGoalMutations()
-  const [createOpen, setCreateOpen] = useState(false)
-  const [aportar, setAportar] = useState<SavingsGoal | null>(null)
+  const [form, setForm] = useState<'new' | SavingsGoal | null>(null)
+  const [contribute, setContribute] = useState<SavingsGoal | null>(null)
   const [deleteGoal, setDeleteGoal] = useState<SavingsGoal | null>(null)
 
   if (isLoading) return <MovimientosSkeleton />
+  if (isError) return <ErrorState onRetry={() => refetch()} />
   const goals = data ?? []
-  const savedArs = goals.filter((g) => g.currency === 'ARS').reduce((s, g) => s + g.current_amount, 0)
-  const subtitle = `${goals.length} activa${goals.length === 1 ? '' : 's'}${savedArs > 0 ? ` · ${formatMoney(savedArs)} ahorrados` : ''}`
+  const editing = form && form !== 'new' ? form : null
 
   return (
-    <div style={{ padding: '14px 18px 24px', display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-        <BackButton />
-        <div style={{ flex: 1 }}>
-          <div className="num-serif" style={{ fontSize: 26 }}>Metas</div>
-          {goals.length > 0 && <div style={{ fontSize: 12.5, color: 'var(--color-sage)', marginTop: 3 }}>{subtitle}</div>}
-        </div>
-        <button onClick={() => setCreateOpen(true)} style={ghostBtn}>+ Nueva</button>
-      </div>
+    <Page>
+      <PageHeader title="Metas" back="/finanzas" subtitle={goals.length > 0 && 'Un registro de lo que van juntando. No mueve plata de tus cuentas.'}
+        actions={goals.length > 0 && <Button icon="ti-plus" onClick={() => setForm('new')}>Nueva</Button>} />
 
-      {goals.length === 0
-        ? <EmptyState>Poné un objetivo — un viaje, un fondo de emergencia — y seguí tu avance.</EmptyState>
-        : goals.map((g) => {
-          const pct = g.target_amount > 0 ? Math.min(100, (g.current_amount / g.target_amount) * 100) : 0
+      {goals.length === 0 && (
+        <EmptyState icon="ti-flag" title="Pónganse una meta" action={<Button variant="primary" onClick={() => setForm('new')}>Crear meta</Button>}>
+          Un viaje, un fondo de emergencia, lo que quieran. Acá ven cuánto falta.
+        </EmptyState>
+      )}
+
+      <div className="y-cardgrid">
+        {goals.map((g) => {
+          const pct = g.target_amount > 0 ? (g.current_amount / g.target_amount) * 100 : 0
+          const cur = g.currency as Currency
+          const left = g.target_amount - g.current_amount
           return (
-            <Card key={g.id}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{g.name}</span>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#3b6d11' }}>{Math.round(pct)}%</span>
-                <CardActions onEdit={() => setAportar(g)} onDelete={() => setDeleteGoal(g)} />
+            <Card key={g.id} className="y-goal">
+              <div className="y-paycard__head">
+                <h2>{g.name}</h2>
+                <ActionMenu label={g.name} actions={[
+                  { icon: 'ti-edit', label: 'Editar', onSelect: () => setForm(g) },
+                  { icon: 'ti-trash', label: 'Borrar', danger: true, onSelect: () => setDeleteGoal(g) },
+                ]} />
               </div>
-              <div style={{ height: 8, borderRadius: 6, background: 'var(--color-mist)', overflow: 'hidden', marginTop: 9 }}>
-                <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-voltage)' }} />
+              <span className="pui-money pui-money--lg"><Money value={g.current_amount} currency={cur} /></span>
+              <p className="y-muted">de <Money value={g.target_amount} currency={cur} />{g.deadline ? `, para el ${fmtFullDate(g.deadline)}` : ''}</p>
+              <Progress value={pct} label={`Avance de ${g.name}`} />
+              <div className="y-goal__foot">
+                <span className="y-muted">{left > 0 ? <>{Math.round(pct)}%, faltan <Money value={left} currency={cur} /></> : 'Meta cumplida 🎉'}</span>
+                <Button size="sm" icon="ti-plus" onClick={() => setContribute(g)}>Sumar plata</Button>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 7 }}>
-                <Money value={g.current_amount} currency={g.currency as Currency} /> de <Money value={g.target_amount} currency={g.currency as Currency} />
-                {g.deadline ? ` · hasta ${g.deadline}` : ''}
-              </div>
-              <button onClick={() => setAportar(g)} style={{ ...ghostBtn, marginTop: 10 }}>+ Sumar plata</button>
             </Card>
           )
         })}
-
-      <GoalModal open={createOpen} onClose={() => setCreateOpen(false)} onSubmit={(b) => { create.mutate(b); setCreateOpen(false) }} />
-      <AportarModal goal={aportar} onClose={() => setAportar(null)} onSubmit={(id, current) => { update.mutate({ id, current_amount: current }); setAportar(null) }} />
-      <ConfirmDialog
-        open={deleteGoal !== null}
-        onOpenChange={(o) => { if (!o) setDeleteGoal(null) }}
-        title="¿Borrar esta meta?"
-        description={deleteGoal ? `Se eliminará "${deleteGoal.name}".` : ''}
-        onConfirm={() => { if (deleteGoal) remove.mutate(deleteGoal.id); setDeleteGoal(null) }}
-      />
-      <div style={{ fontSize: 11, color: 'var(--color-sage)', textAlign: 'center' }}>
-        Las metas son marcadores de avance — no mueven plata de tus cuentas.
       </div>
-    </div>
+
+      <Sheet open={form !== null} onClose={() => setForm(null)} title={editing ? 'Editar meta' : 'Nueva meta'}>
+        {form !== null && <GoalForm key={editing?.id ?? 'new'} initial={editing} onSubmit={(b) => { if (editing) update.mutate({ id: editing.id, ...b }); else create.mutate(b); setForm(null) }} />}
+      </Sheet>
+      <Sheet open={contribute !== null} onClose={() => setContribute(null)} title={contribute ? `Sumar a ${contribute.name}` : ''}>
+        {contribute && <ContributeForm goal={contribute} onSubmit={(a) => { update.mutate({ id: contribute.id, current_amount: contribute.current_amount + a }); setContribute(null) }} />}
+      </Sheet>
+      <ConfirmDialog open={deleteGoal !== null} onOpenChange={(o) => { if (!o) setDeleteGoal(null) }}
+        title={`¿Borrar ${deleteGoal?.name ?? 'esta meta'}?`} description="Se borra el registro de lo que juntaron. Tus cuentas no cambian."
+        onConfirm={() => { if (deleteGoal) remove.mutate(deleteGoal.id); setDeleteGoal(null) }} />
+    </Page>
   )
 }
-
-const ghostBtn: React.CSSProperties = { background: 'transparent', border: '1px solid var(--color-mist)', borderRadius: 10, padding: '7px 14px', fontSize: 13, cursor: 'pointer' }
-const ctaBtn: React.CSSProperties = { background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none', borderRadius: 10, padding: '14px', fontWeight: 500, cursor: 'pointer' }
-const inputStyle: React.CSSProperties = { border: '1px solid var(--color-mist)', borderRadius: 10, padding: '10px 12px', fontSize: 14, background: 'var(--color-linen)', width: '100%', boxSizing: 'border-box' }
-const labelStyle: React.CSSProperties = { display: 'grid', gap: 4, fontSize: 13, color: 'var(--color-sage)' }

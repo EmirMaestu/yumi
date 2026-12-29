@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { useAccountsWithBalances, useAccountMutations } from '../hooks/useAccounts'
 import { useVencimientos } from '../hooks/useVencimientos'
@@ -7,18 +7,28 @@ import { useRecurring, useRecurringMutations } from '../hooks/useRecurring'
 import { useTransactions } from '../hooks/useTransactions'
 import { type Recurring } from '../lib/types'
 import { enCuotas as calcEnCuotas, deudaTotal, cuotaActual, aPagarCard, cicloEnCurso, cicloArs, recurrenteMensual } from '../lib/cards'
-import { formatMoney, formatDayHeader, todayISODate } from '../lib/format'
+import { formatDayHeader } from '../lib/format'
+import { daysUntil, fmtDayMonth } from '../lib/dates'
 import { Money } from '../lib/privacy'
+import { Page, PageHeader, Section } from '../components/ui/Page'
 import Card from '../components/ui/Card'
-import Modal from '../components/ui/Modal'
+import Badge from '../components/ui/Badge'
+import Button from '../components/ui/Button'
+import Progress from '../components/ui/Progress'
+import { IconTile } from '../components/ui/Avatar'
+import { List, Row } from '../components/ui/List'
+import Sheet from '../components/ui/Sheet'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import CardActions from '../components/ui/CardActions'
-import { TarjetaDetalleSkeleton } from '../components/ui/skeletons'
-import EmptyState from '../components/ui/EmptyState'
+import ActionMenu from '../components/ui/ActionMenu'
+import { ListSkeleton, TarjetaDetalleSkeleton } from '../components/ui/skeletons'
+import EmptyState, { ErrorState } from '../components/ui/EmptyState'
+import Field from '../components/form/Field'
+import TextInput from '../components/form/TextInput'
+import PrimaryButton from '../components/form/PrimaryButton'
 import AccountForm from '../components/AccountForm'
 import PayCardModal from '../components/PayCardModal'
+import TxRow from '../components/TxRow'
 
-// ---- Cuota form types ----
 interface CuotaForm {
   description: string
   amount: number
@@ -27,107 +37,43 @@ interface CuotaForm {
   day_of_month: number
 }
 
-function CuotaModal({
-  open,
-  onClose,
-  initial,
-  title,
-  onSubmit,
-}: {
-  open: boolean
-  onClose: () => void
-  initial?: Partial<CuotaForm>
-  title: string
-  onSubmit: (data: CuotaForm) => void
+// fixed = pago fijo mensual: no tiene cantidad de cuotas.
+function CuotaModal({ open, onClose, initial, title, fixed, onSubmit }: {
+  open: boolean; onClose: () => void; initial?: Partial<CuotaForm>; title: string; fixed?: boolean; onSubmit: (data: CuotaForm) => void
 }) {
-  const { register, handleSubmit, reset, watch } = useForm<CuotaForm>({
-    defaultValues: { description: '', amount: 0, total_installments: 1, installments_fired: 0, day_of_month: 1, ...initial },
+  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<CuotaForm>({
+    defaultValues: { description: '', total_installments: 3, installments_fired: 0, day_of_month: 1, ...initial },
   })
-  const totalWatched = watch('total_installments')
-  const submit = (data: CuotaForm) => { onSubmit(data); reset() }
+  const total = watch('total_installments')
+  const close = () => { onClose(); reset() }
   return (
-    <Modal open={open} onClose={() => { onClose(); reset() }} title={title}>
-      <form onSubmit={handleSubmit(submit)} style={{ display: 'grid', gap: 12 }}>
-        <input
-          {...register('description', { required: true })}
-          placeholder="Descripción"
-          style={inputStyle}
-        />
-        <label style={labelStyle}>
-          Monto por cuota
-          <input
-            type="number"
-            {...register('amount', { valueAsNumber: true, min: 0 })}
-            style={inputStyle}
-          />
-        </label>
-        <label style={labelStyle}>
-          Total de cuotas
-          <input
-            type="number"
-            {...register('total_installments', { valueAsNumber: true, min: 1 })}
-            style={inputStyle}
-          />
-        </label>
-        <label style={labelStyle}>
-          Cuotas ya pagadas
-          <input
-            type="number"
-            {...register('installments_fired', { valueAsNumber: true, min: 0, max: totalWatched })}
-            style={inputStyle}
-          />
-          <span style={{ fontSize: 11, color: 'var(--color-sage)', marginTop: 2 }}>
-            Cuántas de las {totalWatched ?? '?'} ya pagaste
-          </span>
-        </label>
-        <label style={labelStyle}>
-          Día de cobro (1-31)
-          <input
-            type="number"
-            min={1}
-            max={31}
-            {...register('day_of_month', { valueAsNumber: true, min: 1, max: 31 })}
-            style={inputStyle}
-          />
-        </label>
-        <button type="submit" style={ctaBtn}>Guardar</button>
+    <Sheet open={open} onClose={close} title={title}>
+      <form onSubmit={handleSubmit((d) => { onSubmit(d); reset() })} className="pui-form" noValidate>
+        <Field label={fixed ? 'Descripción' : 'Qué compraste'} error={errors.description && 'Falta la descripción'}><TextInput {...register('description', { required: true })} placeholder="Heladera" /></Field>
+        <Field label={fixed ? 'Monto por mes' : 'Monto de cada cuota'} error={errors.amount && 'Poné un monto mayor a cero'}>
+          <TextInput big type="number" inputMode="decimal" step="0.01" placeholder="0" {...register('amount', { valueAsNumber: true, required: true, validate: (v) => v > 0 })} />
+        </Field>
+        {!fixed && <div className="y-form__pair">
+          <Field label="Total de cuotas" error={errors.total_installments && 'Al menos 1'}><TextInput type="number" inputMode="numeric" min={1} {...register('total_installments', { valueAsNumber: true, required: true, min: 1 })} /></Field>
+          <Field label="Ya pagadas" error={errors.installments_fired && `Entre 0 y ${total || 'el total'}`}><TextInput type="number" inputMode="numeric" min={0} {...register('installments_fired', { valueAsNumber: true, required: true, min: 0, max: total })} /></Field>
+        </div>}
+        <Field label="Día del mes en que se cobra" error={errors.day_of_month && 'Entre 1 y 31'}><TextInput type="number" inputMode="numeric" min={1} max={31} {...register('day_of_month', { valueAsNumber: true, required: true, min: 1, max: 31 })} /></Field>
+        <PrimaryButton type="submit">Guardar</PrimaryButton>
       </form>
-    </Modal>
+    </Sheet>
   )
 }
 
 function MovimientosTarjeta({ accId }: { accId: number }) {
-  const { data: page, isLoading } = useTransactions({ account_id: accId })
-  const data = page?.items
+  const { data: page, isLoading, isError, refetch } = useTransactions({ account_id: accId })
+  const items = page?.items ?? []
   return (
-    <div>
-      <div className="cap" style={{ marginBottom: 10 }}>Movimientos de la tarjeta</div>
-      {isLoading && (
-        <>
-          <span aria-hidden className="nf-skel" style={{ height: 44, display: 'block', marginBottom: 1 }} />
-          <span aria-hidden className="nf-skel" style={{ height: 44, display: 'block' }} />
-        </>
-      )}
-      {!isLoading && data && data.length === 0 && (
-        <EmptyState>Sin movimientos este mes en esta tarjeta.</EmptyState>
-      )}
-      {data?.map((t) => (
-        <div
-          key={t.id}
-          style={{ display: 'flex', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--color-mist)' }}
-        >
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ fontSize: 14, fontWeight: 500 }}>{t.description}</span><br />
-            <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>
-              {t.cat_name ?? 'sin categoría'} · {formatDayHeader(t.occurred_at)}
-            </span>
-          </span>
-          <span style={{ fontSize: 15, fontWeight: 500, flexShrink: 0, color: t.type === 'ingreso' ? '#3b6d11' : 'var(--color-obsidian-ink)' }}>
-            {t.type === 'ingreso' ? '+' : '−'}<Money value={t.amount} currency={t.currency} />
-          </span>
-        </div>
-      ))}
-    </div>
+    <Section title="Movimientos de la tarjeta" action={<Button variant="ghost" size="sm" to={`/movimientos?account_id=${accId}`}>Ver todos</Button>}>
+      {isLoading ? <ListSkeleton rows={3} />
+        : isError ? <ErrorState onRetry={() => refetch()} />
+          : items.length === 0 ? <EmptyState>Sin movimientos este mes en esta tarjeta.</EmptyState>
+            : <List>{items.map((t) => <TxRow key={t.id} tx={t} extra={formatDayHeader(t.occurred_at)} />)}</List>}
+    </Section>
   )
 }
 
@@ -138,7 +84,7 @@ export default function TarjetaDetalle() {
 
   const accounts = useAccountsWithBalances()
   const vencimientos = useVencimientos()
-  const recurring = useRecurring()
+  const recurring = useRecurring(true)
   const { remove: removeAccount } = useAccountMutations()
   const { create, update, remove } = useRecurringMutations()
 
@@ -149,350 +95,116 @@ export default function TarjetaDetalle() {
   const [deleteCuota, setDeleteCuota] = useState<Recurring | null>(null)
   const [payOpen, setPayOpen] = useState(false)
 
-  const isLoading = accounts.isLoading || vencimientos.isLoading || recurring.isLoading
+  if (accounts.isLoading || vencimientos.isLoading || recurring.isLoading) return <TarjetaDetalleSkeleton />
+  if (accounts.isError) return <ErrorState onRetry={() => accounts.refetch()} />
 
-  if (isLoading) {
-    return <TarjetaDetalleSkeleton />
-  }
-
-  const account = accounts.data?.find((a) => a.id === accId) ?? null
-  const venc = vencimientos.data?.find((v) => v.account_id === accId)
-  const cuotas = (recurring.data ?? []).filter(
-    (r) => r.account_id === accId,
-  )
-
+  const account = accounts.data?.find((a) => a.id === accId)
   if (!account) {
-    return (
-      <div style={{ padding: 18 }}>
-        <Link to="/tarjetas" style={backLinkStyle}>← Tarjetas</Link>
-        <EmptyState>Tarjeta no encontrada.</EmptyState>
-      </div>
-    )
+    return <Page><PageHeader title="Tarjeta" back="/tarjetas" /><EmptyState icon="ti-credit-card" title="No encontramos esta tarjeta" action={<Button to="/tarjetas">Ver tus tarjetas</Button>} /></Page>
   }
 
-  // Money calculations (single source of truth in lib/cards.ts)
-  const enCuotasVal = calcEnCuotas(accId, recurring.data)
+  const venc = vencimientos.data?.find((v) => v.account_id === accId)
+  // Los planes terminados quedan inactivos: ya no hay nada que mostrar de ellos.
+  const cuotas = (recurring.data ?? []).filter((r) => r.account_id === accId && !(r.total_installments && (r.installments_fired ?? 0) >= r.total_installments))
   const deuda = deudaTotal(accId, account, recurring.data)
-  const aPagarAhora = aPagarCard(venc)                          // ciclo cerrado = resumen a pagar (lo que vence)
+  const aPagarAhora = aPagarCard(venc)                          // ciclo cerrado: lo que vence
   const enCursoMes = cicloEnCurso(accId, venc, recurring.data)  // próximo resumen: compras del ciclo + una cuota de cada plan
-  const consumosCiclo = cicloArs(venc?.ciclo_abierto)          // compras del ciclo abierto
-  const cuotasMes = recurrenteMensual(accId, recurring.data)   // una cuota de cada plan activo
   const limite = account.credit_limit ?? 0
   const usoPct = limite > 0 ? Math.min(100, Math.round((deuda / limite) * 100)) : 0
-
-  const fmtDay = (dateStr?: string) =>
-    dateStr ? `${dateStr.slice(8, 10)}/${dateStr.slice(5, 7)}` : '—'
-  const dueLabel = venc?.next_due
-    ? `${venc.next_due.slice(0, 10) < todayISODate() ? 'venció' : 'vence'} ${fmtDay(venc.next_due)}`
-    : ''
+  const vencido = venc?.next_due ? daysUntil(venc.next_due) < 0 : false
 
   return (
-    <div style={{ padding: '14px 18px 24px', display: 'grid', gap: 16 }}>
-      {/* Back link + header */}
-      <div>
-        <Link to="/tarjetas" style={backLinkStyle}>← Tarjetas</Link>
-        <div style={{ display: 'flex', alignItems: 'center', marginTop: 8 }}>
-          <h1 style={{ flex: 1, fontSize: 22, fontWeight: 600, margin: 0 }}>{account.name}</h1>
-          <CardActions
-            onEdit={() => setEditAccountOpen(true)}
-            onDelete={() => setDeleteAccountOpen(true)}
-          />
+    <Page wide>
+      <PageHeader title={account.name} back="/tarjetas" actions={
+        <ActionMenu label={account.name} actions={[
+          { icon: 'ti-edit', label: 'Editar tarjeta', onSelect: () => setEditAccountOpen(true) },
+          { icon: 'ti-trash', label: 'Borrar tarjeta', danger: true, onSelect: () => setDeleteAccountOpen(true) },
+        ]} />
+      } />
+
+      <div className="y-cols">
+        <div className="pui-stack">
+          <Card className="y-cardstack">
+            <span className="pui-stat__label">Resumen a pagar</span>
+            {aPagarAhora > 0 ? (
+              <>
+                <span className="pui-money pui-money--hero"><Money value={aPagarAhora} /></span>
+                {venc?.next_due && <p className={vencido ? 'is-negative' : 'y-muted'}>{vencido ? 'Venció' : 'Vence'} el {fmtDayMonth(venc.next_due)}</p>}
+              </>
+            ) : <p className="y-paycard__clear">No tenés resumen pendiente 🎉</p>}
+            <Button variant={aPagarAhora > 0 ? 'primary' : 'secondary'} size="lg" block onClick={() => setPayOpen(true)}>Registrar pago</Button>
+          </Card>
+
+          <Card className="y-cardstack">
+            <span className="pui-stat__label">{`Próximo resumen${venc?.next_closing ? ` (cierra ${fmtDayMonth(venc.next_closing)})` : ''}`}</span>
+            <span className="pui-money pui-money--lg"><Money value={enCursoMes} /></span>
+            <p className="y-muted">Consumos <Money value={cicloArs(venc?.ciclo_abierto)} /> · Cuotas del mes <Money value={recurrenteMensual(accId, recurring.data)} /></p>
+            <hr className="pui-divider" />
+            <p className="y-muted">Deuda total: <Money value={deuda} /> · En cuotas: <Money value={calcEnCuotas(accId, recurring.data)} /></p>
+            {limite > 0 && (
+              <>
+                <Progress value={usoPct} tone={usoPct >= 100 ? 'danger' : usoPct >= 80 ? 'warn' : 'accent'} label="Uso del límite de crédito" />
+                <p className="y-muted">Usaste el {usoPct}% de tu límite de <Money value={limite} /></p>
+              </>
+            )}
+          </Card>
+        </div>
+
+        <div className="pui-stack">
+          <Section title="Cuotas y fijos" action={<Button size="sm" icon="ti-plus" onClick={() => setAddCuotaOpen(true)}>Agregar cuota</Button>}>
+            {cuotas.length === 0 ? <EmptyState>Sin cuotas ni pagos fijos en esta tarjeta.</EmptyState> : (
+              <List>
+                {cuotas.map((r) => {
+                  const paused = r.active === 0
+                  const total = r.total_installments ?? 0
+                  const fired = r.installments_fired ?? 0
+                  const left = Math.max(0, total - fired)
+                  return (
+                    <Row key={r.id} dimmed={paused} leading={<IconTile icon={total ? 'ti-receipt' : 'ti-repeat'} />} title={r.description}
+                      sub={<>{total ? `Cuota ${cuotaActual(r)} de ${total}` : `Fijo mensual${r.next_occurrence ? `, próximo ${fmtDayMonth(r.next_occurrence)}` : ''}`}{paused && <Badge>Pausada</Badge>}</>}
+                      value={<Money value={r.amount} currency={r.currency} />}
+                      trailing={<ActionMenu label={r.description} actions={[
+                        { icon: paused ? 'ti-player-play' : 'ti-player-pause', label: paused ? 'Reactivar' : 'Pausar', onSelect: () => update.mutate({ id: r.id, active: paused ? 1 : 0 }) },
+                        { icon: 'ti-edit', label: 'Editar', onSelect: () => setEditCuota(r) },
+                        { icon: 'ti-trash', label: 'Borrar', danger: true, onSelect: () => setDeleteCuota(r) },
+                      ]} />}>
+                      {total > 0 && (
+                        <>
+                          <Progress value={(fired / total) * 100} label={`Cuotas pagadas de ${r.description}`} />
+                          <span className="pui-row__sub">Te falta: <Money value={r.amount * left} currency={r.currency} /> ({`${left} cuota${left === 1 ? '' : 's'}`})</span>
+                        </>
+                      )}
+                      {paused && <span className="pui-row__sub">No se cobra este mes, pero sigue en tu deuda total.</span>}
+                    </Row>
+                  )
+                })}
+              </List>
+            )}
+          </Section>
+          <MovimientosTarjeta accId={accId} />
         </div>
       </div>
 
-      {/* Money summary — jerarquía: lo exigible primero, lo proyectado después (UX1) */}
-      <Card>
-        {/* 1. RESUMEN A PAGAR (lo que vence ya) */}
-        <div className="cap" style={{ marginBottom: 4 }}>Resumen a pagar</div>
-        {aPagarAhora > 0 ? (
-          <>
-            <div className="num-serif" style={{ fontSize: 34 }}><Money value={aPagarAhora} /></div>
-            {dueLabel && <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 2 }}>{dueLabel}</div>}
-            <button onClick={() => setPayOpen(true)} style={payBtnPrimary}>Registrar pago</button>
-          </>
-        ) : (
-          <>
-            <div style={{ fontSize: 16, marginTop: 2 }}>No tenés resumen pendiente 🎉</div>
-            <button onClick={() => setPayOpen(true)} style={payBtnSecondary}>Registrar pago…</button>
-          </>
-        )}
-
-        <div style={{ height: 1, background: 'var(--color-mist)', margin: '14px 0' }} />
-
-        {/* 2. Próximo resumen (proyección) con desglose SIEMPRE visible */}
-        <div className="cap" style={{ fontSize: 10 }}>
-          Próximo resumen{venc?.next_closing ? ` (cierra ${fmtDay(venc.next_closing)})` : ''}
-        </div>
-        <div className="num-serif" style={{ fontSize: 24, marginTop: 4 }}><Money value={enCursoMes} /></div>
-        <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 4 }}>
-          Consumos <Money value={consumosCiclo} /> · Cuotas del mes <Money value={cuotasMes} />
-        </div>
-
-        <div style={{ height: 1, background: 'var(--color-mist)', margin: '12px 0' }} />
-
-        {/* 3. Deuda total */}
-        <div style={{ fontSize: 12, color: 'var(--color-sage)' }}>
-          Deuda total: <Money value={deuda} /> · En cuotas: <Money value={enCuotasVal} />
-        </div>
-
-        {/* 4. Límite de crédito (si está cargado) */}
-        {limite > 0 && (
-          <div style={{ marginTop: 12 }}>
-            <div style={{ height: 8, borderRadius: 6, background: 'var(--color-mist)', overflow: 'hidden' }}>
-              <div style={{ width: `${usoPct}%`, height: '100%', background: usoPct >= 80 ? 'var(--color-error)' : 'var(--color-voltage)' }} />
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--color-sage)', marginTop: 4 }}>
-              Usado <Money value={deuda} /> de <Money value={limite} /> ({usoPct}%)
-            </div>
-          </div>
-        )}
-      </Card>
-
-      {/* Recurrentes y cuotas section */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-          <div className="cap" style={{ flex: 1 }}>Recurrentes y cuotas</div>
-          <button onClick={() => setAddCuotaOpen(true)} style={ghostBtn}>+ Agregar cuota</button>
-        </div>
-
-        {cuotas.length === 0
-          ? <EmptyState>Sin recurrentes en esta tarjeta.</EmptyState>
-          : cuotas.map((r) => {
-            const isPaused = r.active === 0
-            if (r.total_installments) {
-              // Installment plan row
-              const fired = r.installments_fired ?? 0
-              const total = r.total_installments
-              const actual = cuotaActual(r)
-              const restante = r.amount * Math.max(0, total - fired)
-              return (
-                <Card
-                  key={r.id}
-                  style={{ marginBottom: 10, opacity: isPaused ? 0.55 : 1 }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14, fontWeight: 500 }}>{r.description}</div>
-                      <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 2 }}>
-                        Cuota {actual} de {total} · {formatMoney(r.amount, r.currency)} c/u
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                      <button
-                        onClick={() => update.mutate({ id: r.id, active: isPaused ? 1 : 0 })}
-                        style={pauseBtn}
-                      >
-                        {isPaused ? 'Reactivar' : 'Pausar'}
-                      </button>
-                      <CardActions
-                        onEdit={() => setEditCuota(r)}
-                        onDelete={() => setDeleteCuota(r)}
-                      />
-                    </div>
-                  </div>
-                  {/* Progreso de cuotas (mismo lenguaje de barras del diseño) */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                    <div style={{ flex: 1, height: 4, background: 'var(--color-mist)', borderRadius: 3, overflow: 'hidden' }}>
-                      <div style={{ width: `${total > 0 ? Math.min(100, (fired / total) * 100) : 0}%`, height: '100%', background: 'var(--color-voltage)' }} />
-                    </div>
-                    <span style={{ fontSize: 10.5, color: 'var(--color-sage)', flexShrink: 0 }}>{fired} de {total}</span>
-                  </div>
-                  <div style={{ marginTop: 8, fontSize: 13, color: 'var(--color-sage)' }}>
-                    Te falta:{' '}
-                    <span className="num-serif" style={{ fontSize: 16, color: 'var(--color-obsidian-ink)' }}><Money value={restante} currency={r.currency} /></span>
-                    {' '}({Math.max(0, total - fired)} cuota{Math.max(0, total - fired) === 1 ? '' : 's'})
-                  </div>
-                  {isPaused && <div style={pausedNote}>Pausada — no se cobra este mes; sigue en tu deuda total.</div>}
-                </Card>
-              )
-            } else {
-              // Fixed monthly row
-              const fmtNext = r.next_occurrence
-                ? `${r.next_occurrence.slice(8, 10)}/${r.next_occurrence.slice(5, 7)}`
-                : '—'
-              return (
-                <Card
-                  key={r.id}
-                  style={{ marginBottom: 10, opacity: isPaused ? 0.55 : 1 }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14, fontWeight: 500 }}>{r.description}</div>
-                      <div style={{ fontSize: 12, color: 'var(--color-sage)', marginTop: 2 }}>
-                        fijo mensual · {formatMoney(r.amount, r.currency)}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--color-sage)', marginTop: 4 }}>
-                        próxima: {fmtNext}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                      <button
-                        onClick={() => update.mutate({ id: r.id, active: isPaused ? 1 : 0 })}
-                        style={pauseBtn}
-                      >
-                        {isPaused ? 'Reactivar' : 'Pausar'}
-                      </button>
-                      <CardActions
-                        onEdit={() => setEditCuota(r)}
-                        onDelete={() => setDeleteCuota(r)}
-                      />
-                    </div>
-                  </div>
-                  {isPaused && <div style={pausedNote}>Pausada — no se cobra este mes; sigue en tu deuda total.</div>}
-                </Card>
-              )
-            }
-          })
-        }
-      </div>
-
-      {/* Movimientos de la tarjeta */}
-      <MovimientosTarjeta accId={accId} />
-
-      {/* Registrar pago */}
-      <PayCardModal
-        card={{ id: account.id, name: account.name }}
-        defaultAmount={aPagarAhora}
-        open={payOpen}
-        onClose={() => setPayOpen(false)}
-      />
-
-      {/* Edit account modal */}
-      <AccountForm
-        account={account}
-        open={editAccountOpen}
-        onClose={() => setEditAccountOpen(false)}
-        defaultType="credito"
-      />
-
-      {/* Delete account confirm */}
-      <ConfirmDialog
-        open={deleteAccountOpen}
-        onOpenChange={(o) => { if (!o) setDeleteAccountOpen(false) }}
-        title="¿Borrar esta tarjeta?"
-        description={`Se eliminará "${account.name}".`}
-        onConfirm={() => {
-          removeAccount.mutate(account.id)
-          setDeleteAccountOpen(false)
-          navigate('/tarjetas')
-        }}
-      />
-
-      {/* Add cuota modal */}
-      <CuotaModal
-        open={addCuotaOpen}
-        onClose={() => setAddCuotaOpen(false)}
-        title="Nueva cuota"
-        onSubmit={(data) => {
-          create.mutate({
-            description: data.description,
-            amount: data.amount,
-            account_id: accId,
-            day_of_month: data.day_of_month,
-            total_installments: data.total_installments,
-            installments_fired: data.installments_fired,
-            currency: 'ARS',
-          })
-          setAddCuotaOpen(false)
-        }}
-      />
-
-      {/* Edit cuota modal */}
-      <CuotaModal
-        key={editCuota ? `c-${editCuota.id}` : 'c-edit'}
-        open={editCuota !== null}
-        onClose={() => setEditCuota(null)}
-        title="Editar cuota"
-        initial={
-          editCuota
-            ? {
-              description: editCuota.description,
-              amount: editCuota.amount,
-              total_installments: editCuota.total_installments ?? 1,
-              installments_fired: editCuota.installments_fired ?? 0,
-              day_of_month: editCuota.day_of_month ?? 1,
-            }
-            : undefined
-        }
-        onSubmit={(data) => {
-          if (editCuota) {
-            update.mutate({
-              id: editCuota.id,
-              description: data.description,
-              amount: data.amount,
-              day_of_month: data.day_of_month,
-              total_installments: data.total_installments,
-              installments_fired: data.installments_fired,
-            })
-          }
+      {payOpen && <PayCardModal card={{ id: account.id, name: account.name }} defaultAmount={aPagarAhora} open onClose={() => setPayOpen(false)} />}
+      <AccountForm account={account} open={editAccountOpen} onClose={() => setEditAccountOpen(false)} defaultType="credito" />
+      <ConfirmDialog open={deleteAccountOpen} onOpenChange={(o) => { if (!o) setDeleteAccountOpen(false) }}
+        title={`¿Borrar ${account.name}?`} description="Si tiene movimientos, queda archivada y la podés restaurar desde Cuentas."
+        onConfirm={() => { removeAccount.mutate(account.id); setDeleteAccountOpen(false); navigate('/tarjetas') }} />
+      <CuotaModal open={addCuotaOpen} onClose={() => setAddCuotaOpen(false)} title="Nueva cuota"
+        onSubmit={(d) => { create.mutate({ ...d, account_id: accId, currency: 'ARS' }); setAddCuotaOpen(false) }} />
+      <CuotaModal key={editCuota ? `c-${editCuota.id}` : 'c-edit'} open={editCuota !== null} onClose={() => setEditCuota(null)} title={editCuota && !editCuota.total_installments ? 'Editar pago fijo' : 'Editar cuota'} fixed={!!editCuota && !editCuota.total_installments}
+        initial={editCuota ? {
+          description: editCuota.description, amount: editCuota.amount, total_installments: editCuota.total_installments ?? 1,
+          installments_fired: editCuota.installments_fired ?? 0, day_of_month: editCuota.day_of_month ?? 1,
+        } : undefined}
+        onSubmit={(d) => {
+          if (editCuota) update.mutate({ id: editCuota.id, description: d.description, amount: d.amount, day_of_month: d.day_of_month,
+            ...(editCuota.total_installments ? { total_installments: d.total_installments, installments_fired: d.installments_fired } : {}) })
           setEditCuota(null)
-        }}
-      />
-
-      {/* Delete cuota confirm */}
-      <ConfirmDialog
-        open={deleteCuota !== null}
-        onOpenChange={(o) => { if (!o) setDeleteCuota(null) }}
-        title="¿Borrar esta cuota?"
-        description={deleteCuota ? `Se eliminará "${deleteCuota.description}".` : ''}
-        onConfirm={() => {
-          if (deleteCuota) remove.mutate(deleteCuota.id)
-          setDeleteCuota(null)
-        }}
-      />
-    </div>
+        }} />
+      <ConfirmDialog open={deleteCuota !== null} onOpenChange={(o) => { if (!o) setDeleteCuota(null) }}
+        title={`¿Borrar ${deleteCuota?.description ?? 'esta cuota'}?`} description="Deja de contarse en tus próximos resúmenes."
+        onConfirm={() => { if (deleteCuota) remove.mutate(deleteCuota.id); setDeleteCuota(null) }} />
+    </Page>
   )
-}
-
-const backLinkStyle: React.CSSProperties = {
-  fontSize: 13,
-  color: 'var(--color-sage)',
-  textDecoration: 'none',
-}
-const ghostBtn: React.CSSProperties = {
-  background: 'transparent',
-  border: '1px solid var(--color-mist)',
-  borderRadius: 10,
-  padding: '7px 14px',
-  fontSize: 13,
-  cursor: 'pointer',
-}
-const payBtnPrimary: React.CSSProperties = {
-  marginTop: 14, width: '100%', background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)',
-  border: 'none', borderRadius: 10, padding: '12px', fontWeight: 500, fontSize: 14, cursor: 'pointer',
-}
-const payBtnSecondary: React.CSSProperties = {
-  marginTop: 14, width: '100%', background: 'transparent', color: 'var(--color-obsidian-ink)',
-  border: '1px solid var(--color-mist)', borderRadius: 10, padding: '11px', fontSize: 14, cursor: 'pointer',
-}
-const pausedNote: React.CSSProperties = {
-  marginTop: 8, fontSize: 11, color: 'var(--color-sage)', fontStyle: 'italic',
-}
-const ctaBtn: React.CSSProperties = {
-  background: 'var(--color-voltage)',
-  color: 'var(--voltage-on-dark)',
-  border: 'none',
-  borderRadius: 10,
-  padding: '14px',
-  fontWeight: 500,
-  cursor: 'pointer',
-}
-const inputStyle: React.CSSProperties = {
-  border: '1px solid var(--color-mist)',
-  borderRadius: 10,
-  padding: '10px 12px',
-  fontSize: 14,
-  background: 'var(--color-linen)',
-  width: '100%',
-  boxSizing: 'border-box',
-}
-const labelStyle: React.CSSProperties = { display: 'grid', gap: 4, fontSize: 13, color: 'var(--color-sage)' }
-const pauseBtn: React.CSSProperties = {
-  background: 'transparent',
-  border: '1px solid var(--color-mist)',
-  borderRadius: 8,
-  padding: '3px 10px',
-  fontSize: 12,
-  cursor: 'pointer',
-  color: 'var(--color-sage)',
 }

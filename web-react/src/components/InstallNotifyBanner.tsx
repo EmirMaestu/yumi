@@ -1,136 +1,73 @@
 import { useEffect, useState } from 'react'
-import Card from './ui/Card'
 import { pushSupported, isSubscribed, enablePush, notifPermission, sendTestPush } from '../lib/push'
+import Card from './ui/Card'
+import Button from './ui/Button'
+import IconButton from './ui/IconButton'
+import { IconTile } from './ui/Avatar'
 
-type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+const KEY = 'yumi.banner.dismissed'
 
-function isStandalone(): boolean {
-  if (typeof window === 'undefined') return false
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const iosStandalone = (window.navigator as any).standalone === true
-  return window.matchMedia('(display-mode: standalone)').matches || iosStandalone
-}
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
 
-function isIOS(): boolean {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent)
-}
-
+// Ofrece instalar la app y prender los avisos, hasta que se haga o se cierre.
 export default function InstallNotifyBanner() {
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem('yumi.banner.dismissed') === '1')
-  const [installEvt, setInstallEvt] = useState<BIPEvent | null>(null)
-  const [standalone, setStandalone] = useState(isStandalone())
-  const [notifState, setNotifState] = useState<'idle' | 'on' | 'denied' | 'working'>('idle')
-  const [showIosHint, setShowIosHint] = useState(false)
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(KEY) === '1')
+  const [installEvt, setInstallEvt] = useState<InstallEvent | null>(null)
+  const [standalone, setStandalone] = useState(isStandalone)
+  const [notif, setNotif] = useState<'unknown' | 'off' | 'on' | 'denied' | 'working'>('unknown')
+  const [iosSteps, setIosSteps] = useState(false)
 
   useEffect(() => {
-    const onBIP = (e: Event) => {
-      e.preventDefault()
-      setInstallEvt(e as BIPEvent)
-    }
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstallEvt(e as InstallEvent) }
     const onInstalled = () => setStandalone(true)
-    window.addEventListener('beforeinstallprompt', onBIP)
+    window.addEventListener('beforeinstallprompt', onPrompt)
     window.addEventListener('appinstalled', onInstalled)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onBIP)
-      window.removeEventListener('appinstalled', onInstalled)
-    }
+    return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled) }
   }, [])
 
   useEffect(() => {
-    if (pushSupported()) {
-      if (notifPermission() === 'granted') {
-        isSubscribed().then((s) => setNotifState(s ? 'on' : 'idle'))
-      } else if (notifPermission() === 'denied') {
-        setNotifState('denied')
-      }
-    }
+    if (!pushSupported()) return
+    if (notifPermission() === 'denied') setNotif('denied')
+    else if (notifPermission() === 'granted') isSubscribed().then((s) => setNotif(s ? 'on' : 'off'))
+    else setNotif('off')
   }, [])
 
-  const dismiss = () => {
-    localStorage.setItem('yumi.banner.dismissed', '1')
-    setDismissed(true)
+  const dismiss = () => { localStorage.setItem(KEY, '1'); setDismissed(true) }
+  const install = async () => {
+    if (!installEvt) { setIosSteps((v) => !v); return }
+    await installEvt.prompt()
+    await installEvt.userChoice.catch(() => null)
+    setInstallEvt(null)
   }
-
-  const onInstall = async () => {
-    if (installEvt) {
-      await installEvt.prompt()
-      try { await installEvt.userChoice } catch { /* noop */ }
-      setInstallEvt(null)
-    } else if (isIOS()) {
-      setShowIosHint((v) => !v)
-    }
-  }
-
-  const onEnableNotif = async () => {
-    setNotifState('working')
+  const enable = async () => {
+    setNotif('working')
     const r = await enablePush()
-    setNotifState(r.ok ? 'on' : r.reason === 'denied' ? 'denied' : 'idle')
-    if (r.ok) sendTestPush() // aviso de prueba inmediato para confirmar que llega
+    setNotif(r.ok ? 'on' : r.reason === 'denied' ? 'denied' : 'off')
+    if (r.ok) sendTestPush() // llega un aviso de prueba en el momento
   }
 
-  // ¿Hay algo para ofrecer?
   const canInstall = !standalone && (installEvt !== null || isIOS())
-  const canNotify = pushSupported() && notifState !== 'on'
-  // En iPhone, push solo anda con la app instalada → no ofrecer notif si no está instalada.
-  const offerNotify = canNotify && !(isIOS() && !standalone)
-
-  if (dismissed || (!canInstall && !offerNotify)) return null
+  // En iPhone los avisos solo funcionan con la app instalada. Bloqueados, se arregla desde Tu cuenta.
+  const canNotify = (notif === 'off' || notif === 'working') && !(isIOS() && !standalone)
+  if (dismissed || (!canInstall && !canNotify)) return null
 
   return (
-    <Card style={{ display: 'grid', gap: 10, background: 'var(--color-mist)', border: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>📲 Aprovechá Yumi al máximo</div>
-          <div style={{ fontSize: 12.5, color: 'var(--color-sage)', marginTop: 2 }}>
-            {canInstall && offerNotify
-              ? 'Instalá la app y activá los avisos de vencimientos.'
-              : canInstall
-                ? 'Instalá la app en tu pantalla de inicio.'
-                : 'Activá los avisos de vencimientos y recordatorios.'}
-          </div>
+    <Card tone="fog" className="y-banner">
+      <div className="y-banner__head">
+        <IconTile icon={canInstall ? 'ti-device-mobile' : 'ti-bell'} tone="accent" />
+        <div>
+          <p className="pui-title pui-title--xs">{canInstall ? 'Yumi, en tu pantalla de inicio' : 'Que no se te pase nada'}</p>
+          <p className="y-muted">{canInstall && canNotify ? 'Instalala y prendé los avisos de vencimientos.' : canInstall ? 'Abre al toque, como cualquier app.' : 'Te avisamos de vencimientos y recordatorios.'}</p>
         </div>
-        <button onClick={dismiss} aria-label="Cerrar" style={xBtn}>✕</button>
+        <IconButton icon="ti-x" label="No mostrar más" onClick={dismiss} />
       </div>
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {canInstall && (
-          <button onClick={onInstall} style={primaryBtn}>
-            {isIOS() && !installEvt ? 'Cómo instalar' : 'Instalar app'}
-          </button>
-        )}
-        {offerNotify && (
-          <button onClick={onEnableNotif} disabled={notifState === 'working'} style={ghostBtn}>
-            {notifState === 'working' ? 'Activando…' : notifState === 'denied' ? 'Notificaciones bloqueadas' : 'Activar notificaciones'}
-          </button>
-        )}
+      <div className="pui-actions">
+        {canInstall && <Button onClick={install} aria-expanded={installEvt ? undefined : iosSteps}>{installEvt ? 'Instalar' : 'Cómo se instala'}</Button>}
+        {canNotify && <Button variant={canInstall ? 'ghost' : 'secondary'} loading={notif === 'working'} onClick={enable}>Prender avisos</Button>}
       </div>
-
-      {notifState === 'denied' && (
-        <div style={{ fontSize: 11.5, color: 'var(--color-sage)' }}>
-          Están bloqueadas en el navegador. Activalas desde los permisos del sitio.
-        </div>
-      )}
-
-      {showIosHint && (
-        <div style={{ fontSize: 12, color: 'var(--color-sage)', lineHeight: 1.5 }}>
-          En iPhone <b>solo se puede desde Safari</b> 🧭 (no Brave ni Chrome). En Safari: tocá
-          <b> Compartir</b> (⬆️) → <b>Agregar a inicio</b>. Después abrila desde el ícono para
-          recibir notificaciones.
-        </div>
-      )}
+      {iosSteps && <p className="y-muted">Abrí esta página en Safari, tocá Compartir y elegí “Agregar a inicio”. Después entrá desde el ícono para poder recibir avisos.</p>}
     </Card>
   )
-}
-
-const xBtn: React.CSSProperties = {
-  background: 'transparent', border: 'none', cursor: 'pointer',
-  fontSize: 13, color: 'var(--color-sage)', padding: 2, lineHeight: 1,
-}
-const primaryBtn: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 10, padding: '9px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', font: 'inherit',
-}
-const ghostBtn: React.CSSProperties = {
-  background: 'var(--color-linen)', border: '1px solid var(--color-mist)', borderRadius: 10,
-  padding: '9px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--color-obsidian-ink)', font: 'inherit',
 }

@@ -8,7 +8,7 @@ const MESES = [
 ]
 
 export function formatMoney(amount: number, currency: Currency = 'ARS'): string {
-  const sign = amount < 0 ? '-' : ''
+  const sign = amount < 0 ? '−' : ''
   const sym = SYMBOL[currency] ?? `${currency} `  // fallback: moneda desconocida → muestra el código
   return `${sign}${sym}${formatter.format(Math.abs(amount))}`
 }
@@ -61,3 +61,6 @@ export function cleanReminderText(text: string): string {
   const cleaned = (text || '').replace(/^en\s+\d+\s*(min(?:utos)?|h(?:s|oras?)?|d(?:[ií]as?)?)\b\s*:?\s*/i, '').trim()
   return cleaned || text
 }
+
+/** 'pareja' -> 'Pareja' */
+export const planLabel = (plan: string) => (plan === 'free' ? 'Gratis' : plan.charAt(0).toUpperCase() + plan.slice(1))

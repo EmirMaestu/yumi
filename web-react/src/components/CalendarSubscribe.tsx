@@ -1,106 +1,55 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '../lib/api'
-import Card from './ui/Card'
-import SettingHeader from './ui/SettingHeader'
+import { notifyOk } from '../lib/notify'
+import { IconTile } from './ui/Avatar'
+import { Row } from './ui/List'
+import { Section } from './ui/Page'
+import Button from './ui/Button'
+import CopyField from './ui/CopyField'
+import ConfirmDialog from './ui/ConfirmDialog'
+import Sheet from './ui/Sheet'
+import { ErrorState } from './ui/EmptyState'
 
-// webcal:// hace que el iPhone/Apple Calendar ofrezca "Suscribirse" de un toque.
-function toWebcal(u: string): string {
-  return u.replace(/^https?:\/\//i, 'webcal://')
-}
-
+// Ver la agenda de Yumi dentro de Apple o Google Calendar (fila de Tu cuenta).
 export default function CalendarSubscribe() {
   const [open, setOpen] = useState(false)
-  const [url, setUrl] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  const load = async () => {
-    setOpen(true)
-    if (url) return
-    setLoading(true)
-    try {
-      const r = await apiGet<{ url: string }>('/api/cal/url')
-      setUrl(r.url)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const regenerate = async () => {
-    if (!window.confirm('Vas a generar un link nuevo. El calendario que ya tengas suscripto va a dejar de actualizarse. ¿Seguir?')) return
-    setLoading(true)
-    try {
-      const r = await apiPost<{ url: string }>('/api/cal/regenerate')
-      setUrl(r.url)
-      setCopied(false)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const copy = () => {
-    if (!url) return
-    navigator.clipboard?.writeText(url).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    }).catch(() => {})
-  }
-
-  if (!open) {
-    return <button onClick={load} style={linkBtn}><i className="ti ti-calendar" style={{ fontSize: 17, color: 'var(--color-sage)', marginRight: 8, verticalAlign: '-2px' }} aria-hidden />Suscribir mi calendario</button>
-  }
+  const [confirm, setConfirm] = useState(false)
+  const qc = useQueryClient()
+  const link = useQuery({ queryKey: ['cal-url'], enabled: open, queryFn: () => apiGet<{ url: string }>('/api/cal/url') })
+  const regenerate = useMutation({
+    mutationFn: () => apiPost<{ url: string }>('/api/cal/regenerate'),
+    onSuccess: (r) => { qc.setQueryData(['cal-url'], r); notifyOk('Enlace nuevo listo') },
+  })
+  const url = link.data?.url
 
   return (
-    <Card style={{ display: 'grid', gap: 10 }}>
-      <SettingHeader icon="ti-calendar" title="Tu calendario en Google / Apple" />
-      <div style={{ fontSize: 12.5, color: 'var(--color-sage)' }}>
-        Vas a ver tus <b>eventos y recordatorios</b> de Yumi dentro de tu calendario. Es de solo lectura
-        y se actualiza solo cada varias horas (no al instante).
-      </div>
-      {loading && <div style={{ fontSize: 13 }}>Cargando…</div>}
-      {url && (
-        <>
-          {/* iPhone / Apple — un toque */}
-          <a href={toWebcal(url)} style={primaryLink}>📱 Suscribir en iPhone / Apple (un toque)</a>
-          <div style={{ fontSize: 11.5, color: 'var(--color-sage)', lineHeight: 1.5 }}>
-            Tocá ese botón <b>desde el iPhone</b> y confirmá "Suscribirse". Si no se abre solo: Ajustes →
-            Calendario → Cuentas → Agregar cuenta → Otra → <b>Agregar calendario suscrito</b> → pegá el link de abajo.
+    <>
+      <Row leading={<IconTile icon="ti-calendar" />} title="Verla en tu calendario" sub="Tu agenda de Yumi en Apple o Google" onClick={() => setOpen(true)} chevron />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Tu agenda en otro calendario">
+        {link.isError ? <ErrorState onRetry={() => link.refetch()} /> : !url ? <span className="pui-skel pui-skel--card" /> : (
+          <div className="pui-stack">
+            <p className="pui-muted">Eventos y recordatorios, solo para mirar. Se actualizan solos cada varias horas.</p>
+            <Section title="iPhone y Mac">
+              <p className="y-muted">Tocá el botón desde ese dispositivo y confirmá “Suscribirse”.</p>
+              <div className="pui-actions y-gap"><Button variant="primary" icon="ti-calendar-plus" href={url.replace(/^https?:/i, 'webcal:')}>Suscribirme</Button></div>
+            </Section>
+            <Section title="Google Calendar y Android">
+              <ol className="y-steps">
+                <li>En una computadora, entrá a calendar.google.com con tu cuenta.</li>
+                <li>Al lado de “Otros calendarios”, tocá el signo más y elegí “Desde una URL”.</li>
+                <li>Pegá el enlace de abajo. Tarda unas horas en aparecer en el celular.</li>
+              </ol>
+            </Section>
+            <Section title="Tu enlace">
+              <CopyField text={url} />
+              <p className="y-muted y-gap">Es privado: quien lo tenga ve tu agenda. <button type="button" className="pui-link y-linkbtn" onClick={() => setConfirm(true)}>Generar otro</button></p>
+            </Section>
           </div>
-
-          {/* Google / Android — solo desde una computadora */}
-          <div style={{ fontSize: 11.5, color: 'var(--color-sage)', lineHeight: 1.55, borderTop: '1px solid var(--color-mist)', paddingTop: 8 }}>
-            <b>Android / Google Calendar — desde una computadora (una sola vez).</b> La app del celular
-            NO tiene opción de agregar por URL, por eso no vas a encontrar "Otros calendarios" ahí.<br />
-            1. En una <b>computadora</b>, entrá a <b>calendar.google.com</b> con la misma cuenta de Google del celular.<br />
-            2. Abajo a la izquierda está la sección <b>"Otros calendarios"</b>; al lado del título tocá el <b>+</b> (aparece al pasar el mouse) → <b>"Desde una URL"</b>.<br />
-            3. Pegá el link de abajo → <b>"Añadir calendario"</b>.<br />
-            4. En el celular: app Google Calendar → <b>☰</b> → <b>Configuración</b> → buscá <b>"Yumi"</b> y activalo (visible/sincronizar).<br />
-            (La primera sincronización puede tardar unas horas.)
-          </div>
-
-          <div style={{ fontSize: 12, wordBreak: 'break-all', background: 'var(--color-mist)', padding: 8, borderRadius: 8 }}>{url}</div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button onClick={copy} style={primaryBtn}>{copied ? '¡Copiado!' : 'Copiar link'}</button>
-            <button onClick={regenerate} style={ghostBtn}>Regenerar link</button>
-          </div>
-        </>
-      )}
-    </Card>
+        )}
+      </Sheet>
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} tone="primary" title="¿Generar un enlace nuevo?" confirmLabel="Generar enlace"
+        description="El calendario que ya tengas suscripto deja de actualizarse hasta que uses el nuevo." onConfirm={() => { regenerate.mutate(); setConfirm(false) }} />
+    </>
   )
-}
-
-const linkBtn: React.CSSProperties = {
-  background: 'transparent', border: '1px solid var(--color-mist)', borderRadius: 10,
-  padding: '8px 12px', fontSize: 13, cursor: 'pointer', color: 'var(--color-obsidian-ink)', font: 'inherit', textAlign: 'left',
-}
-const primaryBtn: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 10, padding: '9px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', font: 'inherit',
-}
-const primaryLink: React.CSSProperties = {
-  ...primaryBtn, display: 'inline-block', textDecoration: 'none', textAlign: 'center',
-}
-const ghostBtn: React.CSSProperties = {
-  background: 'var(--color-linen)', border: '1px solid var(--color-mist)', borderRadius: 10,
-  padding: '9px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--color-obsidian-ink)', font: 'inherit',
 }

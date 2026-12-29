@@ -1,70 +1,90 @@
 import { useState } from 'react'
+import { LogoMark } from '../components/nav/Logo'
+import Button from '../components/ui/Button'
+import IconButton from '../components/ui/IconButton'
+import Notice from '../components/ui/Notice'
+import Icon from '../components/ui/Icon'
+import { IconTile } from '../components/ui/Avatar'
+
+const TELEGRAM_URL = 'https://t.me/assistant_emir_bot'
+const WHATSAPP_URL = 'https://wa.me/5492615785056'
+const EXAMPLES = [
+  { icon: 'ti-receipt', text: 'Gasté 12.400 en nafta' },
+  { icon: 'ti-shopping-cart', text: 'Sumá yerba al súper' },
+  { icon: 'ti-calendar', text: 'Dentista el jueves a las 16' },
+]
 
 export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (busy) return
+    if (!username.trim() || !password) { setError('Completá tu usuario y tu contraseña'); return }
     setError('')
-    const res = await fetch('/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ username, password }),
-    })
-    if (res.ok) {
-      location.assign('/app/')
-    } else {
+    setBusy(true)
+    try {
+      const res = await fetch('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username, password }),
+      })
+      if (res.ok) { location.assign('/app/'); return }
       const j = await res.json().catch(() => ({}))
-      setError(j.detail || 'Credenciales inválidas')
+      setError(j.detail || 'Usuario o contraseña incorrectos')
+    } catch {
+      setError('No pudimos conectarnos. Revisá tu conexión y probá de nuevo.')
     }
+    setBusy(false)
   }
 
   return (
-    <main style={{ maxWidth: 360, margin: '0 auto', padding: '64px 24px' }}>
-      <div className="cap">Tu vida en común, en un mensaje</div>
-      <h1 className="num-serif" style={{ fontSize: 44, margin: '12px 0 8px' }}>Entrar</h1>
-      <p style={{ fontSize: 13.5, color: 'var(--color-sage)', margin: '0 0 28px' }}>
-        Usá el <b>usuario</b> y la <b>clave</b> que te dio el bot de Yumi (en Telegram o WhatsApp).
-        La podés cambiar escribiéndole <code>/password</code> al bot.
-      </p>
-      <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
-        <input aria-label="Usuario" placeholder="Usuario" value={username}
-          onChange={(e) => setUsername(e.target.value)} style={inputStyle} />
-        <input aria-label="Contraseña" type="password" placeholder="Contraseña" value={password}
-          onChange={(e) => setPassword(e.target.value)} style={inputStyle} />
-        {error && <div style={{ color: 'var(--color-error)', fontSize: 13 }}>{error}</div>}
-        <button type="submit" style={ctaStyle}>Entrar →</button>
-      </form>
-
-      <div style={{ height: 1, background: 'var(--color-mist)', margin: '28px 0 18px' }} />
-      <div style={{ fontSize: 13.5, color: 'var(--color-sage)', lineHeight: 1.5 }}>
-        <b style={{ color: 'var(--color-obsidian-ink)' }}>¿Todavía no tenés cuenta?</b><br />
-        Yumi es por invitación 🌱 Pedile el link a quien te invitó, o escribinos y arrancás ahí mismo:
-        <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-          <a href={TELEGRAM_URL} style={altLinkStyle}><i className="ti ti-brand-telegram" aria-hidden /> Telegram</a>
-          <a href={WHATSAPP_URL} style={altLinkStyle}><i className="ti ti-brand-whatsapp" aria-hidden /> WhatsApp</a>
+    <div className="pui-auth">
+      <aside className="pui-auth__brand">
+        <span className="pui-brand"><span className="pui-appmark pui-appmark--lime"><LogoMark /></span>Yumi</span>
+        <p className="pui-display">Tu vida en común, en un mensaje</p>
+        <ul className="y-says" aria-label="Ejemplos de mensajes">
+          {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} />{x.text}</li>)}
+        </ul>
+      </aside>
+      <main className="pui-auth__main">
+        <div className="pui-auth__form">
+          <div className="y-auth__head">
+            <span className="pui-appmark pui-appmark--lg"><LogoMark /></span>
+            <h1 className="pui-title pui-title--screen">Entrá a Yumi</h1>
+            <p className="pui-muted">Con el usuario y la clave que te dio el bot. ¿Querés cambiarla? Escribile <code className="pui-code">/password</code>.</p>
+          </div>
+          <form onSubmit={onSubmit} className="pui-form" noValidate>
+            <div className="pui-field">
+              <label className="pui-field__label" htmlFor="login-user">Usuario</label>
+              <input id="login-user" className="pui-input" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+            </div>
+            <div className="pui-field">
+              <label className="pui-field__label" htmlFor="login-pass">Contraseña</label>
+              <div className="pui-group">
+                <input id="login-pass" className="pui-input" type={visible ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <IconButton icon={visible ? 'ti-eye-off' : 'ti-eye'} label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setVisible((v) => !v)} />
+              </div>
+            </div>
+            {error && <Notice tone="danger" icon="ti-alert-circle">{error}</Notice>}
+            <Button type="submit" variant="primary" size="lg" block loading={busy}>Entrar</Button>
+          </form>
+          <div className="pui-auth__or">¿Todavía no tenés cuenta?</div>
+          <div className="y-auth__new">
+            <IconTile icon="ti-users" />
+            <p className="y-muted">Yumi es por invitación. Pedile el enlace a quien te invitó, o escribinos y empezás ahí mismo.</p>
+          </div>
+          <div className="y-auth__links">
+            <Button variant="outline" icon="ti-brand-telegram" href={TELEGRAM_URL}>Telegram</Button>
+            <Button variant="outline" icon="ti-brand-whatsapp" href={WHATSAPP_URL}>WhatsApp</Button>
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   )
-}
-
-const TELEGRAM_URL = 'https://t.me/assistant_emir_bot'
-const WHATSAPP_URL = 'https://wa.me/5492615785056'
-const altLinkStyle: React.CSSProperties = {
-  flex: 1, textAlign: 'center', textDecoration: 'none', border: '1px solid var(--color-mist)',
-  borderRadius: 10, padding: '10px 12px', fontSize: 14, color: 'var(--color-obsidian-ink)',
-}
-
-const inputStyle: React.CSSProperties = {
-  border: '1px solid var(--color-mist)', borderRadius: 10, padding: '12px 14px',
-  fontSize: 16, background: 'transparent', color: 'var(--color-obsidian-ink)',
-}
-const ctaStyle: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 10, padding: '14px 18px', fontSize: 14, fontWeight: 500,
-  boxShadow: 'var(--shadow-cta)', cursor: 'pointer',
 }

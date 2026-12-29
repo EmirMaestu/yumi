@@ -1,165 +1,140 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { type SubmitHandler, useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import Sheet from './ui/Sheet'
 import Select from './ui/Select'
+import Button from './ui/Button'
+import Segmented from './ui/Segmented'
+import EmptyState from './ui/EmptyState'
+import { Chip, ChipRow } from './ui/Chip'
+import Field from './form/Field'
+import TextInput from './form/TextInput'
+import PrimaryButton from './form/PrimaryButton'
+import EventoForm from './agenda/EventoForm'
+import RecordatorioForm from './agenda/RecordatorioForm'
+import TareaForm from './TareaForm'
+import NotaForm from './NotaForm'
+import { useMe } from '../hooks/useMe'
+import { useShareMutation } from '../hooks/useShare'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
 import { useTxMutations, useTransferMutation } from '../hooks/useTransactions'
 import { useTareasMutations } from '../hooks/useTareas'
 import { useNotasMutations } from '../hooks/useNotas'
-import { useEventosMutations } from '../hooks/useEventos'
+import { useEventos, useEventosMutations } from '../hooks/useEventos'
 import { useRecordatoriosMutations } from '../hooks/useRecordatorios'
 import { parseAmount } from '../lib/parseAmount'
 import { todayISODate, dateToNoonISO } from '../lib/format'
 import { CURRENCY_CODES, CURRENCY_OPTS } from '../lib/currencies'
+import { defaultAccount, rememberUsed } from '../lib/lastUsed'
 import { apiGet } from '../lib/api'
-import { nowLocalInput } from '../lib/dates'
 
-// ---------- quick-type selector ----------
 export type QuickType = 'gasto' | 'tarea' | 'nota' | 'evento' | 'recordatorio'
 // 'ingreso' abre la pestaña de plata ya parada en Ingreso.
 export type AddType = QuickType | 'ingreso'
 
 const QUICK_TYPES: { value: QuickType; label: string }[] = [
-  { value: 'gasto', label: 'Gasto' },
-  { value: 'tarea', label: 'Tarea' },
-  { value: 'nota', label: 'Nota' },
+  { value: 'gasto', label: 'Plata' },
   { value: 'evento', label: 'Evento' },
   { value: 'recordatorio', label: 'Recordatorio' },
+  { value: 'tarea', label: 'Tarea' },
+  { value: 'nota', label: 'Nota' },
 ]
 
-// ---------- schemas ----------
+const amount = z.preprocess((v) => parseAmount(String(v)), z.number('Poné un monto válido').positive('Poné un monto mayor a cero'))
+
 const txSchema = z.object({
   type: z.enum(['gasto', 'ingreso']),
-  amount: z.preprocess((v) => parseAmount(String(v)), z.number().positive('Monto inválido')),
-  description: z.string().min(1, 'Falta descripción'),
-  account_id: z.coerce.number().int(),
-  category_id: z.coerce.number().int().optional(),
-  currency: z.enum(CURRENCY_CODES).default('ARS'),
-  occurred_at: z.string(),
+  amount,
+  description: z.string().trim().min(1, 'Falta descripción'),
+  account_id: z.number('Elegí una cuenta').int(),
+  category_id: z.number().int().optional(),
+  currency: z.enum(CURRENCY_CODES),
+  occurred_at: z.string().min(1, 'Elegí la fecha'),
 })
 type TxInput = z.input<typeof txSchema>
 type TxOutput = z.output<typeof txSchema>
 
 const transferSchema = z.object({
-  from_account_id: z.string().min(1, 'Elegí la cuenta de origen'),
-  to_account_id: z.string().min(1, 'Elegí la cuenta de destino'),
-  amount: z.preprocess((v) => parseAmount(String(v)), z.number().positive('Monto inválido')),
-  occurred_at: z.string(),
+  from_account_id: z.string('Elegí de dónde sale').min(1),
+  to_account_id: z.string('Elegí a dónde va').min(1),
+  amount,
+  occurred_at: z.string().min(1, 'Elegí la fecha'),
 }).refine((d) => d.from_account_id !== d.to_account_id, { message: 'Elegí dos cuentas distintas', path: ['to_account_id'] })
 type TransferInput = z.input<typeof transferSchema>
 type TransferOutput = z.output<typeof transferSchema>
 
-const tareaSchema = z.object({
-  text: z.string().min(1, 'Falta texto'),
-  priority: z.enum(['alta', 'media', 'baja']),
-})
-type TareaInput = z.infer<typeof tareaSchema>
+type Tipo = 'gasto' | 'ingreso' | 'transferencia'
 
-const notaSchema = z.object({
-  text: z.string().min(1, 'Falta texto'),
-  tags: z.string(), // comma-separated, parsed on submit
-})
-type NotaInput = z.infer<typeof notaSchema>
-
-const eventoSchema = z.object({
-  title: z.string().min(1, 'Falta título'),
-  starts_at: z.string().min(1, 'Falta fecha/hora'),
-  location: z.string().optional(),
-})
-type EventoInput = z.infer<typeof eventoSchema>
-
-const recordatorioSchema = z.object({
-  text: z.string().min(1, 'Falta texto'),
-  remind_at: z.string().min(1, 'Falta fecha/hora'),
-})
-type RecordatorioInput = z.infer<typeof recordatorioSchema>
-
-// ---------- shared styles ----------
-const fieldStyle: React.CSSProperties = {
-  border: '1px solid var(--color-mist)', borderRadius: 10, padding: '12px 14px',
-  fontSize: 16, background: 'transparent', width: '100%', boxSizing: 'border-box',
-}
-const ctaStyle: React.CSSProperties = {
-  background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none',
-  borderRadius: 10, padding: '14px', fontWeight: 500, boxShadow: 'var(--shadow-cta)', cursor: 'pointer',
-}
-const errStyle: React.CSSProperties = { color: 'var(--color-error)', fontSize: 12 }
-
-// ---------- sub-forms ----------
-
-function GastoForm({ onClose, initial = 'gasto' }: { onClose: () => void; initial?: 'gasto' | 'ingreso' }) {
-  const [tipo, setTipo] = useState<'gasto' | 'ingreso' | 'transferencia'>(initial)
-  const tipoOpts = [
-    { value: 'gasto', label: 'Gasto' },
-    { value: 'ingreso', label: 'Ingreso' },
-    { value: 'transferencia', label: 'Transferencia' },
-  ]
+function PlataForm({ onClose, initial }: { onClose: () => void; initial: Tipo }) {
+  const [tipo, setTipo] = useState<Tipo>(initial)
+  const accounts = useAccounts()
+  if (accounts.data?.length === 0) {
+    return (
+      <EmptyState small icon="ti-building-bank" title="Primero sumá una cuenta" action={<Button variant="primary" to="/cuentas" onClick={onClose}>Ir a Cuentas</Button>}>
+        Efectivo, un banco o una billetera: de ahí sale y entra la plata.
+      </EmptyState>
+    )
+  }
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      <Select value={tipo} onValueChange={(v) => setTipo(v as typeof tipo)} options={tipoOpts} placeholder="Tipo…" ariaLabel="Tipo" style={{ width: '100%' }} />
-      {tipo === 'transferencia'
-        ? <TransferForm onClose={onClose} />
-        : <NormalTxForm key={tipo} tipo={tipo} onClose={onClose} />}
+    <div className="pui-form">
+      <Segmented label="Tipo de movimiento" value={tipo} onChange={setTipo} options={[{ value: 'gasto', label: 'Gasto' }, { value: 'ingreso', label: 'Ingreso' }, { value: 'transferencia', label: 'Transferencia' }]} />
+      {tipo === 'transferencia' ? <TransferForm onClose={onClose} /> : <TxForm key={tipo} tipo={tipo} onClose={onClose} />}
     </div>
   )
 }
 
-function NormalTxForm({ tipo, onClose }: { tipo: 'gasto' | 'ingreso'; onClose: () => void }) {
+function TxForm({ tipo, onClose }: { tipo: 'gasto' | 'ingreso'; onClose: () => void }) {
   const accounts = useAccounts()
   const categories = useCategories()
   const { create } = useTxMutations()
-  const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<TxInput, unknown, TxOutput>({
+  const { register, handleSubmit, control, watch, setValue, getValues, formState: { errors } } = useForm<TxInput, unknown, TxOutput>({
     resolver: zodResolver(txSchema),
-    defaultValues: { type: tipo, currency: 'ARS', occurred_at: todayISODate() },
+    defaultValues: { type: tipo, currency: 'ARS', occurred_at: todayISODate(), description: '', account_id: defaultAccount(tipo, accounts.data ?? []) },
   })
   const [suggested, setSuggested] = useState(false)
   const desc = watch('description')
   const catVal = watch('category_id')
-  // Auto-categorización sugerida (debounce 500ms) si el Select está vacío.
+
+  // Las cuentas pueden llegar después de abrir la hoja.
+  useEffect(() => {
+    if (accounts.data && !getValues('account_id')) setValue('account_id', defaultAccount(tipo, accounts.data) as number)
+  }, [accounts.data, getValues, setValue, tipo])
+
+  // Sugiere categoría medio segundo después de escribir, si no elegiste una.
   useEffect(() => {
     if (!desc || catVal) return
     const id = setTimeout(async () => {
       try {
         const r = await apiGet<{ category_id: number | null }>(`/api/categories/suggest?description=${encodeURIComponent(desc)}`)
         if (r.category_id) { setValue('category_id', r.category_id); setSuggested(true) }
-      } catch { /* silencioso: la sugerencia es best-effort */ }
+      } catch { /* la sugerencia es un extra: si falla, se elige a mano */ }
     }, 500)
     return () => clearTimeout(id)
   }, [desc, catVal, setValue])
 
-  const onSubmit: SubmitHandler<TxOutput> = (v) =>
-    create.mutate({ ...v, occurred_at: dateToNoonISO(v.occurred_at) }, { onSuccess: onClose })
+  const onSubmit: SubmitHandler<TxOutput> = (v) => create.mutate({ ...v, occurred_at: dateToNoonISO(v.occurred_at) }, { onSuccess: () => { rememberUsed(v.account_id, v.category_id); onClose() } })
   const accountOpts = (accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))
   const categoryOpts = (categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input {...register('amount')} inputMode="decimal" placeholder="Monto" style={{ ...fieldStyle, flex: 1, minWidth: 0 }} />
-        <Controller name="currency" control={control} render={({ field }) => (
-          <Select value={field.value} onValueChange={field.onChange} options={CURRENCY_OPTS} ariaLabel="Moneda" style={{ width: 104 }} />
-        )} />
+    <form onSubmit={handleSubmit(onSubmit)} className="pui-form" noValidate>
+      <div className="y-form__amount">
+        <Field label="Monto" error={errors.amount?.message}><TextInput big inputMode="decimal" placeholder="0" autoComplete="off" {...register('amount')} /></Field>
+        <Field label="Moneda"><Controller name="currency" control={control} render={({ field }) => <Select value={field.value} onValueChange={field.onChange} options={CURRENCY_OPTS} ariaLabel="Moneda" />} /></Field>
       </div>
-      {errors.amount && <small style={errStyle}>{errors.amount.message}</small>}
-      <input {...register('description')} placeholder="Descripción" style={fieldStyle} />
-      {errors.description && <small style={errStyle}>{errors.description.message}</small>}
-      <Controller name="account_id" control={control} render={({ field }) => (
-        <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => field.onChange(Number(v))} options={accountOpts} placeholder="Cuenta…" ariaLabel="Cuenta" style={{ width: '100%' }} />
-      )} />
-      <div style={{ display: 'grid', gap: 4 }}>
-        <Controller name="category_id" control={control} render={({ field }) => (
-          <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => { field.onChange(Number(v)); setSuggested(false) }} options={categoryOpts} placeholder="Categoría (opcional)…" ariaLabel="Categoría" style={{ width: '100%' }} />
-        )} />
-        {suggested && Boolean(catVal) && <span style={{ fontSize: 11, color: 'var(--color-sage)' }}>Sugerida — podés cambiarla</span>}
+      <Field label="Descripción" error={errors.description?.message}><TextInput placeholder={tipo === 'gasto' ? 'Verdulería' : 'Sueldo'} {...register('description')} /></Field>
+      <div className="pui-form__row">
+        <Field label="Cuenta" error={errors.account_id?.message}>
+          <Controller name="account_id" control={control} render={({ field }) => <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => field.onChange(Number(v))} options={accountOpts} placeholder="Elegí una cuenta" ariaLabel="Cuenta" />} />
+        </Field>
+        <Field label="Categoría" optional hint={suggested && catVal ? 'La sugerimos nosotros, podés cambiarla' : undefined}>
+          <Controller name="category_id" control={control} render={({ field }) => <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => { field.onChange(Number(v)); setSuggested(false) }} options={categoryOpts} placeholder="Sin categoría" ariaLabel="Categoría" />} />
+        </Field>
       </div>
-      <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--color-sage)' }}>
-        Fecha
-        <input type="date" {...register('occurred_at')} style={fieldStyle} />
-      </label>
-      <button type="submit" disabled={create.isPending} style={ctaStyle}>{create.isPending ? 'Guardando…' : 'Guardar →'}</button>
+      <Field label="Fecha" error={errors.occurred_at?.message}><TextInput type="date" {...register('occurred_at')} /></Field>
+      <PrimaryButton type="submit" loading={create.isPending}>{tipo === 'gasto' ? 'Guardar gasto' : 'Guardar ingreso'}</PrimaryButton>
     </form>
   )
 }
@@ -174,167 +149,65 @@ function TransferForm({ onClose }: { onClose: () => void }) {
   const from = watch('from_account_id')
   const to = watch('to_account_id')
   const opts = (accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))
-  const onSubmit: SubmitHandler<TransferOutput> = (v) =>
-    transfer.mutate({
-      from_account_id: Number(v.from_account_id),
-      to_account_id: Number(v.to_account_id),
-      amount: v.amount,
-      occurred_at: dateToNoonISO(v.occurred_at),
-    }, { onSuccess: onClose })
+  const onSubmit: SubmitHandler<TransferOutput> = (v) => transfer.mutate(
+    { from_account_id: Number(v.from_account_id), to_account_id: Number(v.to_account_id), amount: v.amount, occurred_at: dateToNoonISO(v.occurred_at) },
+    { onSuccess: onClose },
+  )
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <Controller name="from_account_id" control={control} render={({ field }) => (
-        <Select value={field.value} onValueChange={field.onChange} options={opts.filter((o) => o.value !== to)} placeholder="Desde…" ariaLabel="Cuenta de origen" style={{ width: '100%' }} />
-      )} />
-      {errors.from_account_id && <small style={errStyle}>{errors.from_account_id.message}</small>}
-      <Controller name="to_account_id" control={control} render={({ field }) => (
-        <Select value={field.value} onValueChange={field.onChange} options={opts.filter((o) => o.value !== from)} placeholder="Hacia…" ariaLabel="Cuenta de destino" style={{ width: '100%' }} />
-      )} />
-      {errors.to_account_id && <small style={errStyle}>{errors.to_account_id.message}</small>}
-      <input {...register('amount')} inputMode="decimal" placeholder="Monto" style={fieldStyle} />
-      {errors.amount && <small style={errStyle}>{errors.amount.message}</small>}
-      <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--color-sage)' }}>
-        Fecha
-        <input type="date" {...register('occurred_at')} style={fieldStyle} />
-      </label>
-      <button type="submit" disabled={transfer.isPending} style={ctaStyle}>{transfer.isPending ? 'Guardando…' : 'Transferir →'}</button>
+    <form onSubmit={handleSubmit(onSubmit)} className="pui-form" noValidate>
+      <Field label="Monto" error={errors.amount?.message}><TextInput big inputMode="decimal" placeholder="0" autoComplete="off" {...register('amount')} /></Field>
+      <div className="pui-form__row">
+        <Field label="Desde" error={errors.from_account_id?.message}>
+          <Controller name="from_account_id" control={control} render={({ field }) => <Select value={field.value} onValueChange={field.onChange} options={opts.filter((o) => o.value !== to)} placeholder="Elegí una cuenta" ariaLabel="Cuenta de origen" />} />
+        </Field>
+        <Field label="Hacia" error={errors.to_account_id?.message}>
+          <Controller name="to_account_id" control={control} render={({ field }) => <Select value={field.value} onValueChange={field.onChange} options={opts.filter((o) => o.value !== from)} placeholder="Elegí una cuenta" ariaLabel="Cuenta de destino" />} />
+        </Field>
+      </div>
+      <Field label="Fecha" error={errors.occurred_at?.message}><TextInput type="date" {...register('occurred_at')} /></Field>
+      <PrimaryButton type="submit" loading={transfer.isPending}>Guardar transferencia</PrimaryButton>
     </form>
   )
 }
 
-function TareaForm({ onClose }: { onClose: () => void }) {
+// Cada alta vive en su componente: la hoja solo consulta y guarda lo que se eligió.
+function NuevaTarea({ onClose }: { onClose: () => void }) {
   const { create } = useTareasMutations()
-  const { register, handleSubmit, control, formState: { errors } } = useForm<TareaInput>({
-    resolver: zodResolver(tareaSchema),
-    defaultValues: { priority: 'media' },
-  })
-  const priorityOpts = [
-    { value: 'alta', label: 'Alta' },
-    { value: 'media', label: 'Media' },
-    { value: 'baja', label: 'Baja' },
-  ]
-  const onSubmit: SubmitHandler<TareaInput> = (v) => create.mutate(v, { onSuccess: onClose })
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <input {...register('text')} placeholder="¿Qué tenés que hacer?" style={fieldStyle} />
-      {errors.text && <small style={errStyle}>{errors.text.message}</small>}
-      <Controller name="priority" control={control} render={({ field }) => (
-        <Select value={field.value} onValueChange={(v) => field.onChange(v)} options={priorityOpts} placeholder="Prioridad…" ariaLabel="Prioridad" style={{ width: '100%' }} />
-      )} />
-      <button type="submit" disabled={create.isPending} style={ctaStyle}>{create.isPending ? 'Guardando…' : 'Guardar →'}</button>
-    </form>
-  )
+  return <TareaForm loading={create.isPending} onSubmit={(b) => create.mutate(b, { onSuccess: onClose })} />
 }
-
-function NotaForm({ onClose }: { onClose: () => void }) {
+function NuevaNota({ onClose }: { onClose: () => void }) {
   const { create } = useNotasMutations()
-  const { register, handleSubmit, formState: { errors } } = useForm<NotaInput>({
-    resolver: zodResolver(notaSchema),
-    defaultValues: { tags: '' },
-  })
-  const onSubmit: SubmitHandler<NotaInput> = (v) => {
-    const tags = v.tags.split(',').map((t) => t.trim()).filter(Boolean)
-    create.mutate({ text: v.text, tags }, { onSuccess: onClose })
-  }
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <textarea {...register('text')} placeholder="Escribí tu nota…" rows={4} style={{ ...fieldStyle, resize: 'vertical' }} />
-      {errors.text && <small style={errStyle}>{errors.text.message}</small>}
-      <input {...register('tags')} placeholder="Etiquetas (separadas por coma, opcional)" style={fieldStyle} />
-      <button type="submit" disabled={create.isPending} style={ctaStyle}>{create.isPending ? 'Guardando…' : 'Guardar →'}</button>
-    </form>
-  )
+  return <NotaForm loading={create.isPending} onSubmit={(b) => create.mutate(b, { onSuccess: onClose })} />
 }
-
-function EventoForm({ onClose }: { onClose: () => void }) {
+function NuevoEvento({ onClose }: { onClose: () => void }) {
   const { create } = useEventosMutations()
-  const { register, handleSubmit, formState: { errors } } = useForm<EventoInput>({
-    resolver: zodResolver(eventoSchema),
-    defaultValues: { starts_at: nowLocalInput() },
-  })
-  const onSubmit: SubmitHandler<EventoInput> = (v) => {
-    create.mutate({
-      title: v.title,
-      starts_at: v.starts_at,
-      location: v.location || null,
-    }, { onSuccess: onClose })
-  }
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <input {...register('title')} placeholder="Título del evento" style={fieldStyle} />
-      {errors.title && <small style={errStyle}>{errors.title.message}</small>}
-      <input {...register('starts_at')} type="datetime-local" style={fieldStyle} />
-      {errors.starts_at && <small style={errStyle}>{errors.starts_at.message}</small>}
-      <input {...register('location')} placeholder="Lugar (opcional)" style={fieldStyle} />
-      <button type="submit" disabled={create.isPending} style={ctaStyle}>{create.isPending ? 'Guardando…' : 'Guardar →'}</button>
-    </form>
-  )
+  const shareEv = useShareMutation('eventos')
+  const { data: me } = useMe()
+  const others = me?.others ?? []
+  const partner = others.length === 1 ? others[0].name : others.length ? 'tu hogar' : null
+  return <EventoForm partnerLabel={partner} loading={create.isPending} onSubmit={({ share, ...b }) => create.mutate(b, { onSuccess: (res) => { if (share && res?.id) shareEv.mutate({ id: res.id, shared: 1 }); onClose() } })} />
 }
-
-function RecordatorioForm({ onClose }: { onClose: () => void }) {
+function NuevoRecordatorio({ onClose }: { onClose: () => void }) {
   const { create } = useRecordatoriosMutations()
-  const { register, handleSubmit, formState: { errors } } = useForm<RecordatorioInput>({
-    resolver: zodResolver(recordatorioSchema),
-    defaultValues: { remind_at: nowLocalInput() },
-  })
-  const onSubmit: SubmitHandler<RecordatorioInput> = (v) => create.mutate(v, { onSuccess: onClose })
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-      <input {...register('text')} placeholder="¿De qué querés que te recuerde?" style={fieldStyle} />
-      {errors.text && <small style={errStyle}>{errors.text.message}</small>}
-      <input {...register('remind_at')} type="datetime-local" style={fieldStyle} />
-      {errors.remind_at && <small style={errStyle}>{errors.remind_at.message}</small>}
-      <button type="submit" disabled={create.isPending} style={ctaStyle}>{create.isPending ? 'Guardando…' : 'Guardar →'}</button>
-    </form>
-  )
+  const { data: eventos } = useEventos(false)
+  return <RecordatorioForm events={eventos ?? []} loading={create.isPending} onSubmit={(b) => create.mutate(b, { onSuccess: onClose })} />
 }
 
-// ---------- pill switcher ----------
-function TypeSwitcher({ value, onChange }: { value: QuickType; onChange: (v: QuickType) => void }) {
+function AddBody({ initialType, onClose }: { initialType: AddType; onClose: () => void }) {
+  const [type, setType] = useState<QuickType>(initialType === 'ingreso' ? 'gasto' : initialType)
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-      {QUICK_TYPES.map((t) => (
-        <button
-          key={t.value}
-          type="button"
-          onClick={() => onChange(t.value)}
-          style={{
-            padding: '6px 14px', borderRadius: 20, fontSize: 13, cursor: 'pointer',
-            border: value === t.value ? 'none' : '1px solid var(--color-mist)',
-            background: value === t.value ? 'var(--color-voltage)' : 'transparent',
-            color: value === t.value ? 'var(--voltage-on-dark)' : 'var(--color-sage)',
-            fontWeight: value === t.value ? 600 : 400,
-          }}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div className="pui-form">
+      <ChipRow label="Qué querés agregar" scroll>{QUICK_TYPES.map((t) => <Chip key={t.value} active={type === t.value} onClick={() => setType(t.value)}>{t.label}</Chip>)}</ChipRow>
+      {type === 'gasto' && <PlataForm onClose={onClose} initial={initialType === 'ingreso' ? 'ingreso' : 'gasto'} />}
+      {type === 'tarea' && <NuevaTarea onClose={onClose} />}
+      {type === 'nota' && <NuevaNota onClose={onClose} />}
+      {type === 'evento' && <NuevoEvento onClose={onClose} />}
+      {type === 'recordatorio' && <NuevoRecordatorio onClose={onClose} />}
     </div>
   )
 }
 
-// ---------- main component ----------
-export default function QuickAddSheet({ open, onClose, initialType }: { open: boolean; onClose: () => void; initialType?: AddType }) {
-  const [quickType, setQuickType] = useState<QuickType>('gasto')
-  // Al abrir desde una acción rápida del Inicio, arranca en el tipo pedido.
-  useEffect(() => { if (open && initialType) setQuickType(initialType === 'ingreso' ? 'gasto' : initialType) }, [open, initialType])
-
-  return (
-    <Sheet open={open} onClose={onClose} title="Agregar">
-      <div style={{ display: 'grid', gap: 16 }}>
-        <TypeSwitcher value={quickType} onChange={setQuickType} />
-        {quickType === 'gasto' && <GastoForm key={initialType} onClose={onClose} initial={initialType === 'ingreso' ? 'ingreso' : 'gasto'} />}
-        {quickType === 'tarea' && <TareaForm onClose={onClose} />}
-        {quickType === 'nota' && <NotaForm onClose={onClose} />}
-        {quickType === 'evento' && <EventoForm onClose={onClose} />}
-        {quickType === 'recordatorio' && <RecordatorioForm onClose={onClose} />}
-        <p style={{ fontSize: 12, color: 'var(--color-sage)', textAlign: 'center', margin: 0 }}>También podés mandarle un mensaje al bot.</p>
-      </div>
-    </Sheet>
-  )
+export default function QuickAddSheet({ open, onClose, initialType = 'gasto' }: { open: boolean; onClose: () => void; initialType?: AddType }) {
+  return <Sheet open={open} onClose={onClose} title="Agregar">{open && <AddBody key={initialType} initialType={initialType} onClose={onClose} />}</Sheet>
 }

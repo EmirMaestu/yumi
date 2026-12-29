@@ -11,6 +11,7 @@ export function useRecurring(includeInactive = false) {
 }
 
 interface RecurringCreate {
+  type?: 'gasto' | 'ingreso'
   description: string
   amount: number
   account_id: number

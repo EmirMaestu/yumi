@@ -1,19 +1,7 @@
-import { type CSSProperties } from 'react'
+import Badge from './Badge'
 
-// Indicador compacto de visibilidad. shared=1 → "Todos"; si no, share_count personas.
+// Visibilidad. shared=1: todo el hogar; si no, cuántas personas.
 export default function ShareBadge({ shared, count }: { shared?: number; count?: number }) {
   const label = shared ? 'Todos' : count && count > 0 ? `${count} ${count === 1 ? 'persona' : 'personas'}` : null
-  if (!label) return null
-  return (
-    <span style={badge}>
-      <i className="ti ti-users" style={{ fontSize: 12 }} aria-hidden />
-      {label}
-    </span>
-  )
-}
-
-const badge: CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 4,
-  fontSize: 11, padding: '2px 8px', borderRadius: 9999,
-  background: 'var(--color-mist)', color: 'var(--color-sage)', fontWeight: 500,
+  return label ? <Badge icon="ti-users">{label}</Badge> : null
 }

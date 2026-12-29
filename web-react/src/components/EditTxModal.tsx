@@ -1,8 +1,12 @@
 import { type SubmitHandler, useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import Modal from './ui/Modal'
+import Sheet from './ui/Sheet'
 import Select from './ui/Select'
+import Segmented from './ui/Segmented'
+import Field from './form/Field'
+import TextInput from './form/TextInput'
+import PrimaryButton from './form/PrimaryButton'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
 import { useTxMutations } from '../hooks/useTransactions'
@@ -12,19 +16,14 @@ import { dateToNoonISO } from '../lib/format'
 
 const schema = z.object({
   type: z.enum(['gasto', 'ingreso']),
-  amount: z.preprocess((v) => parseAmount(String(v)), z.number().positive('Monto inválido')),
-  description: z.string().min(1, 'Falta descripción'),
+  amount: z.preprocess((v) => parseAmount(String(v)), z.number({ error: 'Poné un monto válido' }).positive('El monto tiene que ser mayor a cero')),
+  description: z.string().min(1, 'Falta la descripción'),
   account_id: z.coerce.number().int(),
   category_id: z.coerce.number().int().optional(),
-  occurred_at: z.string().min(1, 'Falta fecha'),
+  occurred_at: z.string().min(1, 'Falta la fecha'),
 })
 type FormInput = z.input<typeof schema>
 type FormOutput = z.output<typeof schema>
-
-const tipoOpts = [
-  { value: 'gasto', label: 'Gasto' },
-  { value: 'ingreso', label: 'Ingreso' },
-]
 
 export default function EditTxModal({ tx, open, onClose }: { tx: Transaction | null; open: boolean; onClose: () => void }) {
   const accounts = useAccounts()
@@ -35,7 +34,7 @@ export default function EditTxModal({ tx, open, onClose }: { tx: Transaction | n
     resolver: zodResolver(schema),
     values: tx ? {
       type: tx.type,
-      amount: String(tx.amount),
+      amount: String(tx.amount).replace('.', ','),
       description: tx.description,
       account_id: String(tx.account_id),
       category_id: tx.category_id ? String(tx.category_id) : undefined,
@@ -43,74 +42,33 @@ export default function EditTxModal({ tx, open, onClose }: { tx: Transaction | n
     } : undefined,
   })
 
-  const accountOpts = (accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))
-  const categoryOpts = (categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))
-
   const onSubmit: SubmitHandler<FormOutput> = (v) => {
-    if (!tx) return
-    update.mutate({ id: tx.id, ...v, occurred_at: dateToNoonISO(v.occurred_at) }, { onSuccess: onClose })
+    if (tx) update.mutate({ id: tx.id, ...v, occurred_at: dateToNoonISO(v.occurred_at) }, { onSuccess: onClose })
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Editar movimiento">
-      <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'grid', gap: 12 }}>
-        <Controller
-          name="type"
-          control={control}
-          render={({ field }) => (
-            <Select
-              value={field.value}
-              onValueChange={(v) => field.onChange(v)}
-              options={tipoOpts}
-              placeholder="Tipo…"
-              ariaLabel="Tipo"
-              style={{ width: '100%' }}
-            />
-          )}
-        />
-        <input {...register('amount')} inputMode="decimal" placeholder="Monto" style={fieldStyle} />
-        {errors.amount && <small style={errStyle}>{errors.amount.message}</small>}
-        <input {...register('description')} placeholder="Descripción" style={fieldStyle} />
-        {errors.description && <small style={errStyle}>{errors.description.message}</small>}
-        <Controller
-          name="account_id"
-          control={control}
-          render={({ field }) => (
-            <Select
-              value={field.value ? String(field.value) : undefined}
-              onValueChange={(v) => field.onChange(Number(v))}
-              options={accountOpts}
-              placeholder="Cuenta…"
-              ariaLabel="Cuenta"
-              style={{ width: '100%' }}
-            />
-          )}
-        />
-        <Controller
-          name="category_id"
-          control={control}
-          render={({ field }) => (
-            <Select
-              value={field.value ? String(field.value) : undefined}
-              onValueChange={(v) => field.onChange(Number(v))}
-              options={categoryOpts}
-              placeholder="Categoría (opcional)…"
-              ariaLabel="Categoría"
-              style={{ width: '100%' }}
-            />
-          )}
-        />
-        <label style={{ display: 'grid', gap: 4, fontSize: 13, color: 'var(--color-sage)' }}>
-          Fecha
-          <input type="date" {...register('occurred_at')} style={fieldStyle} />
-        </label>
-        {errors.occurred_at && <small style={errStyle}>{errors.occurred_at.message}</small>}
-        <button type="submit" disabled={update.isPending} style={ctaStyle}>{update.isPending ? 'Guardando…' : 'Guardar cambios →'}</button>
+    <Sheet open={open} onClose={onClose} title="Editar movimiento">
+      <form onSubmit={handleSubmit(onSubmit)} className="pui-form" noValidate>
+        <Controller name="type" control={control} render={({ field }) => (
+          <Segmented label="Tipo" value={field.value} onChange={field.onChange} options={[{ value: 'gasto', label: 'Gasto' }, { value: 'ingreso', label: 'Ingreso' }]} />
+        )} />
+        <Field label="Monto" error={errors.amount?.message}><TextInput big inputMode="decimal" {...register('amount')} /></Field>
+        <Field label="Descripción" error={errors.description?.message}><TextInput {...register('description')} /></Field>
+        <Field label="Cuenta" error={errors.account_id?.message}>
+          <Controller name="account_id" control={control} render={({ field }) => (
+            <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => field.onChange(Number(v))}
+              options={(accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))} placeholder="Elegí una cuenta" ariaLabel="Cuenta" />
+          )} />
+        </Field>
+        <Field label="Categoría" optional>
+          <Controller name="category_id" control={control} render={({ field }) => (
+            <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => field.onChange(Number(v))}
+              options={(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))} placeholder="Sin categoría" ariaLabel="Categoría" />
+          )} />
+        </Field>
+        <Field label="Fecha" error={errors.occurred_at?.message}><TextInput type="date" {...register('occurred_at')} /></Field>
+        <PrimaryButton type="submit" loading={update.isPending}>Guardar cambios</PrimaryButton>
       </form>
-    </Modal>
+    </Sheet>
   )
 }
-
-const fieldStyle: React.CSSProperties = { border: '1px solid var(--color-mist)', borderRadius: 10, padding: '12px 14px', fontSize: 16, background: 'transparent', width: '100%', boxSizing: 'border-box' }
-const ctaStyle: React.CSSProperties = { background: 'var(--color-voltage)', color: 'var(--voltage-on-dark)', border: 'none', borderRadius: 10, padding: '14px', fontWeight: 500, boxShadow: 'var(--shadow-cta)', cursor: 'pointer' }
-const errStyle: React.CSSProperties = { color: 'var(--color-error)', fontSize: 12 }
