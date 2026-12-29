@@ -5,12 +5,15 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 > Regla: cada tanda de features = bump de versión (MINOR), entrada en este archivo, tag de git (`vX.Y.Z`) y redeploy. `1.0.0` = lanzamiento del **asistente completo** (no solo finanzas).
 
 ## [Unreleased]
+
+## [1.8.0] - 2026-12-29
 ### Changed
 - **Rediseño completo de la app, la web de presentación y el ingreso**, sobre la base visual compartida de Patio (`web-react/src/patio-ui/`, copiada sin cambios; lo propio de Yumi está en `src/styles/yumi.css`). Navegación nueva en celular y escritorio, modo claro y oscuro, gráficos, formularios en hojas, menús, avisos e íconos de la app.
 - **Web de presentación nueva** (`landing/`): animaciones con el scroll, conversación de ejemplo para tocar y precios por mes o por año. Ya no usa GSAP, Lenis ni Google Fonts. Ahora son varios archivos: hay que copiar la carpeta entera (ver `deploy/README.md`).
 - **Sin accesos a WhatsApp:** el ingreso, las invitaciones y la web de presentación llevan solo a Telegram. Sin `WHATSAPP_NUMBER` en el servidor, el bot tampoco ofrece enlaces ni `/vincular`.
 - Borrar un movimiento muestra un solo aviso con "Deshacer" (antes salían dos seguidos).
 ### Fixed
+- La web de presentación decía que el plan Familia es para 5 personas; es para 6.
 - Un ingreso recurrente se guardaba como gasto.
 - Al editar un pago fijo mensual se convertía en una sola cuota.
 - La deuda de las tarjetas no contaba los planes pausados.
