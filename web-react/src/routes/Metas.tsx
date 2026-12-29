@@ -5,6 +5,7 @@ import { fmtFullDate } from '../lib/dates'
 import { Money, useMoney } from '../lib/privacy'
 import { Page, PageHeader } from '../components/ui/Page'
 import Card from '../components/ui/Card'
+import Icon from '../components/ui/Icon'
 import Button from '../components/ui/Button'
 import Progress from '../components/ui/Progress'
 import EmptyState, { ErrorState } from '../components/ui/EmptyState'
@@ -107,7 +108,7 @@ export default function Metas() {
               <p className="y-muted">de <Money value={g.target_amount} currency={cur} />{g.deadline ? `, para el ${fmtFullDate(g.deadline)}` : ''}</p>
               <Progress value={pct} label={`Avance de ${g.name}`} />
               <div className="y-goal__foot">
-                <span className="y-muted">{left > 0 ? <>{Math.round(pct)}%, faltan <Money value={left} currency={cur} /></> : 'Meta cumplida 🎉'}</span>
+                <span className="y-muted y-named">{left > 0 ? <>{Math.round(pct)}%, faltan <Money value={left} currency={cur} /></> : <><Icon name="ti-confetti" />Meta cumplida</>}</span>
                 <Button size="sm" icon="ti-plus" onClick={() => setContribute(g)}>Sumar plata</Button>
               </div>
             </Card>

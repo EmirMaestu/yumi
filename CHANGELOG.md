@@ -5,6 +5,8 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 > Regla: cada tanda de features = bump de versión (MINOR), entrada en este archivo, tag de git (`vX.Y.Z`) y redeploy. `1.0.0` = lanzamiento del **asistente completo** (no solo finanzas).
 
 ## [Unreleased]
+### Changed
+- **La app ya no muestra emojis:** categorías, listas, presupuestos y movimientos usan un ícono parecido al emoji guardado, y las categorías se eligen por ícono. Lo guardado no cambia y el bot sigue usando los emojis en sus mensajes.
 
 ## [1.8.0] - 2026-12-29
 ### Changed

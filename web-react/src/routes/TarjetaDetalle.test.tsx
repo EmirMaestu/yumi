@@ -91,7 +91,7 @@ test('resumen a pagar primero (sin resumen → mensaje amable); deuda total en s
   )
 
   // ciclo_cerrado vacío → resumen a pagar = 0 → mensaje amable como principal
-  expect(await screen.findByText('No tenés resumen pendiente 🎉')).toBeInTheDocument()
+  expect(await screen.findByText('No tenés resumen pendiente')).toBeInTheDocument()
   // deudaTotal = abs(-100000) + (6-3)*20000 = 160000, en la línea "Deuda total: …"
   expect(screen.getByText(/Deuda total.*\$160\.000,00/)).toBeInTheDocument()
   // Próximo resumen = ciclo abierto 0 + 1 cuota 20000

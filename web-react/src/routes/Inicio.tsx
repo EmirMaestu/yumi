@@ -8,6 +8,7 @@ import { useCategories } from '../hooks/useCategories'
 import { useBudgets, budgetPct, budgetTone } from '../hooks/useBudgets'
 import { useSplitsSummary } from '../hooks/useSplits'
 import { formatMoney, formatUsdApprox } from '../lib/format'
+import { iconForEmoji } from '../lib/emoji'
 import { Money, usePrivacy } from '../lib/privacy'
 import { enCuotas as calcEnCuotas, cicloEnCursoTotal, aPagarCard, aPagarTotal } from '../lib/cards'
 import { daysUntil, fmtDayMonth, fmtTime } from '../lib/dates'
@@ -146,7 +147,7 @@ export default function Inicio() {
                   const pct = budgetPct(b)
                   return (
                     <Link key={b.id} to="/presupuestos" className="y-catbar">
-                      <span className="y-catbar__line"><span>{b.icon ? `${b.icon} ` : ''}{b.name}</span><span className="pui-num"><Money value={b.spent} /> <span className="y-muted">de <Money value={b.amount} /></span></span></span>
+                      <span className="y-catbar__line"><span className="y-named"><Icon name={iconForEmoji(b.icon) ?? 'ti-tag'} />{b.name}</span><span className="pui-num"><Money value={b.spent} /> <span className="y-muted">de <Money value={b.amount} /></span></span></span>
                       <Progress value={pct} tone={budgetTone(pct)} label={`Uso del presupuesto de ${b.name}`} />
                     </Link>
                   )
