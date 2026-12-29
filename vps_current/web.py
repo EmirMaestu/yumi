@@ -29,6 +29,8 @@ from fastapi import FastAPI, HTTPException, Body, Request, Response, Cookie, Dep
 from fastapi.responses import HTMLResponse, StreamingResponse, RedirectResponse, JSONResponse, PlainTextResponse
 from crud_v2 import router as crud_v2_router, init_crud_v2
 import crud_v2
+import patio
+import web_sessions
 # # >>> vencimientos patch
 import vencimientos
 import networth
@@ -51,6 +53,7 @@ RATE_TTL = 900
 app = FastAPI(title="Asistente Dashboard")
 init_crud_v2()
 app.include_router(crud_v2_router)
+app.include_router(patio.router)
 
 @app.get("/api/health")
 def health():
@@ -70,8 +73,9 @@ def now_local(): return datetime.now(TZ)
 
 
 # ─── Auth ─────────────────────────────────────────────────────────────────
-SESSIONS = {}  # token -> {"user_id": int, "expires": datetime}
-SESSION_TTL = timedelta(days=30)
+with db() as _conn:
+    web_sessions.init(_conn)
+    patio.init(_conn)
 
 
 PBKDF2_ITERS = 200_000
@@ -116,19 +120,10 @@ def rate_limit(key, max_hits, window_secs):
     return len(bucket) > max_hits
 
 
-def _purge_sessions():
-    now = datetime.now()
-    expired = [k for k, v in SESSIONS.items() if v["expires"] < now]
-    for k in expired: SESSIONS.pop(k, None)
-
-
 def _user_for_session(token):
     if not token: return None
-    _purge_sessions()
-    s = SESSIONS.get(token)
-    if not s: return None
     with db() as conn:
-        row = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (s["user_id"],)).fetchone()
+        row = web_sessions.user_for(conn, token)
     return dict(row) if row else None
 
 
@@ -304,6 +299,7 @@ input{width:100%;height:48px;padding:0 16px;border:1px solid var(--line);border-
 input:focus{outline:none;border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 button{width:100%;height:48px;margin-top:24px;border:0;border-radius:999px;background:#9fe870;color:#163300;font:inherit;font-weight:600;cursor:pointer;transition:background-color .12s}
 button:hover{background:var(--lime-h)}
+.patio{display:grid;place-items:center;height:48px;margin-top:24px;border:1px solid var(--ink);border-radius:999px;color:var(--ink);font-weight:600;text-decoration:none}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .err{color:var(--bad);font-size:14px;margin-top:16px;min-height:21px}
 code{padding:2px 6px;border-radius:6px;background:var(--fog);font-size:14px}
@@ -312,6 +308,7 @@ code{padding:2px 6px;border-radius:6px;background:var(--fog);font-size:14px}
   <svg class="mark" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M38 24C38 28.85 34.07 32.77 29.23 32.77C27.27 32.77 25.46 32.13 24 31.05C22.54 32.13 20.73 32.77 18.77 32.77C13.93 32.77 10 28.85 10 24C10 19.15 13.93 15.23 18.77 15.23C20.73 15.23 22.54 15.87 24 16.95C25.46 15.87 27.27 15.23 29.23 15.23C34.07 15.23 38 19.15 38 24ZM27.55 24C27.55 21.11 26.15 18.55 24 16.95C21.85 18.55 20.45 21.11 20.45 24C20.45 26.89 21.85 29.45 24 31.05C26.15 29.45 27.55 26.89 27.55 24Z"/></svg>
   <h1>Entrá a Yumi</h1>
   <p class="muted">Con el usuario y la clave que te dio el bot. ¿Querés cambiarla? Escribile <code>/password</code>.</p>
+  <!--patio-->
   <label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus>
   <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password">
   <button type="submit">Entrar</button>
@@ -328,16 +325,17 @@ async function doLogin(ev){
   return false;
 }
 </script></body></html>"""
+PATIO_LINK_HTML = '<a class="patio" href="/api/patio/login">Entrar con Patio</a>'
 
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(session: str = Cookie(None)):
     if _user_for_session(session): return RedirectResponse("/", status_code=303)
-    return HTMLResponse(LOGIN_HTML)
+    return HTMLResponse(LOGIN_HTML.replace("<!--patio-->", PATIO_LINK_HTML if patio.config() else ""))
 
 
-@app.post("/login")
-def login(request: Request, body: dict = Body(...), response: Response = None):
+def check_credentials(request, body):
+    """Usuario activo con ese usuario y contraseña, o el error HTTP que corresponda. Limita los intentos."""
     ip = _client_ip(request)
     username = (body.get("username") or "").strip().lower()
     password = body.get("password") or ""
@@ -352,18 +350,26 @@ def login(request: Request, body: dict = Body(...), response: Response = None):
             raise HTTPException(401, "Usuario o contraseña incorrectos")
         if password_needs_upgrade(row["password_hash"]):  # migra sha256 → pbkdf2
             conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), row["id"])); conn.commit()
-    token = secrets.token_urlsafe(32)
-    SESSIONS[token] = {"user_id": row["id"], "expires": datetime.now() + SESSION_TTL}
-    resp = JSONResponse({"ok": True, "name": row["name"]})
-    resp.set_cookie("session", token, max_age=int(SESSION_TTL.total_seconds()),
-                    httponly=True, samesite="lax", secure=True)
-    resp.set_cookie("scope", "mine", max_age=int(SESSION_TTL.total_seconds()), samesite="lax", secure=True)
+    return row
+
+
+def open_session(resp, conn, user_id, patio_sid=None):
+    token = web_sessions.create(conn, user_id, patio_sid)
+    resp.set_cookie("session", token, max_age=web_sessions.TTL_SECONDS, httponly=True, samesite="lax", secure=True)
+    resp.set_cookie("scope", "mine", max_age=web_sessions.TTL_SECONDS, samesite="lax", secure=True)
+
+
+@app.post("/login")
+def login(request: Request, body: dict = Body(...)):
+    user = check_credentials(request, body)
+    resp = JSONResponse({"ok": True, "name": user["name"]})
+    with db() as conn: open_session(resp, conn, user["id"])
     return resp
 
 
 @app.get("/logout")
 def logout(session: str = Cookie(None)):
-    if session: SESSIONS.pop(session, None)
+    with db() as conn: web_sessions.delete(conn, session)
     resp = RedirectResponse("/login", status_code=303)
     resp.delete_cookie("session"); resp.delete_cookie("scope")
     return resp
@@ -500,7 +506,7 @@ def api_me(user=Depends(require_user), scope: str = Cookie("mine")):
 def set_scope(body: dict = Body(...), user=Depends(require_user)):
     value = (body.get("value") or "mine").strip()
     resp = JSONResponse({"ok": True, "scope": value})
-    resp.set_cookie("scope", value, max_age=int(SESSION_TTL.total_seconds()), samesite="lax", secure=True)
+    resp.set_cookie("scope", value, max_age=web_sessions.TTL_SECONDS, samesite="lax", secure=True)
     return resp
 
 

@@ -78,27 +78,9 @@ def init_crud_v2():
 
 
 # ─── Auth dependency (igual que en web.py) ────────────────────────────────
-SESSIONS = {}  # se podria importar de web.py, pero copia liviana funciona
-
-def _user_for_session_local(token):
-    """Cargar usuario verificando el token contra la DB (alternativa light
-    para no compartir estado entre modulos)."""
-    if not token: return None
-    # tomamos la session del modulo web cuando esta cargado
-    try:
-        from web import SESSIONS as WEB_SESSIONS, _purge_sessions
-        _purge_sessions()
-        s = WEB_SESSIONS.get(token)
-        if not s: return None
-        with db() as conn:
-            row = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (s["user_id"],)).fetchone()
-        return dict(row) if row else None
-    except Exception:
-        return None
-
-
 def require_user_crud(session: str = Cookie(None)):
-    u = _user_for_session_local(session)
+    from web import _user_for_session  # acá y no arriba: web importa este módulo
+    u = _user_for_session(session)
     if not u: raise HTTPException(401, "Login requerido")
     return u
 
