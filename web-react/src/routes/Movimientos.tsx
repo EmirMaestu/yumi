@@ -6,10 +6,12 @@ import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
 import { formatMonthLabel, formatDayHeader } from '../lib/format'
 import { capitalizeFirst } from '../lib/dates'
+import { iconForEmoji } from '../lib/emoji'
 import { Money } from '../lib/privacy'
 import { type Transaction } from '../lib/types'
 import { ListSkeleton } from '../components/ui/skeletons'
 import { Page, PageHeader, Section } from '../components/ui/Page'
+import Icon from '../components/ui/Icon'
 import Button from '../components/ui/Button'
 import IconButton from '../components/ui/IconButton'
 import ActionMenu from '../components/ui/ActionMenu'
@@ -181,7 +183,7 @@ export default function Movimientos() {
           </FilterGroup>
           <FilterGroup label="Categoría">
             <Chip active={!category_id} onClick={() => setCategoryId(undefined)}>Todas</Chip>
-            {(categories.data ?? []).map((c) => <Chip key={c.id} active={category_id === c.id} onClick={() => setCategoryId(category_id === c.id ? undefined : c.id)}>{c.icon ? `${c.icon} ` : ''}{c.name}</Chip>)}
+            {(categories.data ?? []).map((c) => <Chip key={c.id} active={category_id === c.id} onClick={() => setCategoryId(category_id === c.id ? undefined : c.id)}><Icon name={iconForEmoji(c.icon) ?? 'ti-tag'} />{c.name}</Chip>)}
           </FilterGroup>
           <div className="y-actions">
             <Button size="lg" variant="outline" disabled={activeFilterCount === 0} onClick={clearFilters}>Limpiar</Button>

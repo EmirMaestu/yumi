@@ -40,7 +40,7 @@ const ACTIONS: ActionDef[] = [
   { icon: 'ti-repeat', label: 'Recurrentes', keywords: 'recurrentes cuotas suscripciones fijos alquiler', kind: 'plata', to: '/recurrentes' },
   { icon: 'ti-chart-line', label: 'Tendencias', keywords: 'tendencias graficos evolucion comparar meses', kind: 'plata', to: '/tendencias' },
   { icon: 'ti-file-text', label: 'Resúmenes', keywords: 'resumenes mes cerrado csv exportar imprimir', kind: 'plata', to: '/resumenes' },
-  { icon: 'ti-tags', label: 'Categorías', keywords: 'categorias etiquetas color emoji', kind: 'plata', to: '/categorias' },
+  { icon: 'ti-tags', label: 'Categorías', keywords: 'categorias etiquetas color icono', kind: 'plata', to: '/categorias' },
   { icon: 'ti-calendar-plus', label: 'Nuevo evento', keywords: 'evento agenda cita reunion calendario', kind: 'agenda', add: 'evento' },
   { icon: 'ti-bell-plus', label: 'Nuevo recordatorio', keywords: 'recordatorio recordame aviso alarma', kind: 'agenda', add: 'recordatorio' },
   { icon: 'ti-calendar', label: 'Agenda', keywords: 'agenda eventos recordatorios calendario', kind: 'agenda', to: '/agenda' },

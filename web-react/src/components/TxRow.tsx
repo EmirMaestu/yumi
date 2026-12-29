@@ -12,7 +12,7 @@ export default function TxRow({ tx, extra, onClick, to, before, trailing }: { tx
   return (
     <Row before={before} trailing={trailing} onClick={onClick} to={to}
       leading={transfer ? <IconTile icon="ti-arrows-left-right" />
-        : tx.cat_icon ? <IconTile emoji={tx.cat_icon} color={tx.cat_color} />
+        : tx.cat_icon ? <IconTile emoji={tx.cat_icon} icon="ti-tag" color={tx.cat_color} />
           : <IconTile icon={tx.type === 'ingreso' ? 'ti-arrow-down' : 'ti-receipt'} color={tx.cat_color} />}
       title={tx.description || (tx.type === 'ingreso' ? 'Ingreso' : 'Gasto')}
       sub={[kind, extra].filter(Boolean).join(' · ')}

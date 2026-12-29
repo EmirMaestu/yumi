@@ -11,6 +11,10 @@ Todas las novedades relevantes de Yumi. Formato basado en [Keep a Changelog](htt
 - **Reiniciar el servicio ya no cierra las sesiones de la web:** ahora se guardan en la base (`web_sessions`), con el hash del token.
 - Cambiar la clave con `/password` cierra las sesiones abiertas con la anterior.
 
+## [1.8.1] - 2026-12-29
+### Changed
+- **La app ya no muestra emojis:** categorías, listas, presupuestos y movimientos usan un ícono parecido al emoji guardado, y las categorías se eligen por ícono. Lo guardado no cambia y el bot sigue usando los emojis en sus mensajes.
+
 ## [1.8.0] - 2026-12-29
 ### Changed
 - **Rediseño completo de la app, la web de presentación y el ingreso**, sobre la base visual compartida de Patio (`web-react/src/patio-ui/`, copiada sin cambios; lo propio de Yumi está en `src/styles/yumi.css`). Navegación nueva en celular y escritorio, modo claro y oscuro, gráficos, formularios en hojas, menús, avisos e íconos de la app.

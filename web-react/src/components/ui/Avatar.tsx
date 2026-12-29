@@ -1,3 +1,4 @@
+import { iconForEmoji } from '../../lib/emoji'
 import Icon from './Icon'
 
 // Color de texto legible sobre el color que eligió cada persona o categoría.
@@ -17,14 +18,15 @@ export function Avatar({ name, color, size = 'md' }: { name?: string | null; col
   )
 }
 
-// Redondel con ícono, o con el emoji y el color de la categoría.
+// Redondel con ícono, o con el parecido al emoji guardado y el color de la categoría.
 export function IconTile({ icon, emoji, color, tone, size = 'md' }: {
   icon?: string; emoji?: string | null; color?: string | null; tone?: 'neutral' | 'accent' | 'danger' | 'warn'; size?: 'sm' | 'md' | 'lg'
 }) {
+  const name = iconForEmoji(emoji) ?? icon
   return (
     <span className={`pui-avatar y-tile y-tile--${tone ?? 'neutral'}${size === 'md' ? '' : ` pui-avatar--${size}`}`} aria-hidden
       style={isHex(color) ? { background: `color-mix(in srgb, ${color} 18%, transparent)` } : undefined}>
-      {emoji ? emoji : icon ? <Icon name={icon} /> : null}
+      {name && <Icon name={name} />}
     </span>
   )
 }

@@ -47,7 +47,7 @@ function ListaCard({ lista, m, onDelete, onShare }: { lista: Lista; m: ReturnTyp
   return (
     <section className="pui-card y-lista" aria-label={lista.name}>
       <div className="y-note__head">
-        {lista.icon && <IconTile emoji={lista.icon} />}
+        {lista.icon && <IconTile emoji={lista.icon} icon="ti-list" />}
         <div className="y-lista__title">
           <h2 className="pui-title pui-title--sm">{lista.name}</h2>
           <div className="pui-row__sub">

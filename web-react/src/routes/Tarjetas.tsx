@@ -10,6 +10,7 @@ import { daysUntil, fmtDayMonth } from '../lib/dates'
 import { Page, PageHeader } from '../components/ui/Page'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
+import Icon from '../components/ui/Icon'
 import Button from '../components/ui/Button'
 import { IconTile } from '../components/ui/Avatar'
 import ActionMenu from '../components/ui/ActionMenu'
@@ -57,7 +58,7 @@ export default function Tarjetas() {
                 ]} />
               </div>
               <span className="pui-stat__label">Resumen a pagar</span>
-              {aPagar > 0 ? <span className="pui-money pui-money--lg"><Money value={aPagar} /></span> : <span className="y-paycard__clear">Sin resumen pendiente 🎉</span>}
+              {aPagar > 0 ? <span className="pui-money pui-money--lg"><Money value={aPagar} /></span> : <span className="y-paycard__clear"><Icon name="ti-confetti" />Sin resumen pendiente</span>}
               <p className="y-muted">
                 Próximo resumen{v?.next_closing ? ` (cierra ${fmtDayMonth(v.next_closing)})` : ''}: <Money value={enCurso} />
                 {!v && ' · cargá cierre y vencimiento'}
